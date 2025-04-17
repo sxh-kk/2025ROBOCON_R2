@@ -1,0 +1,26 @@
+#ifndef PATH_H
+#define PATH_H
+
+#include "ROBOT.h"
+
+void SET_NAV_PATH_PERMUTATION(uint8_t number);
+
+void path_permutation_choose(ST_Nav *p_nav);
+void Path_Permutation_Set_1(PATH_PERMUTATION *Path_Permuta,ST_Nav *p_nav);
+void Path_Permutation_Set_2(PATH_PERMUTATION *Path_Permuta,ST_Nav *p_nav);
+void Path_Permutation_Set_3(PATH_PERMUTATION *Path_Permuta,ST_Nav *p_nav);
+
+void Path_Permutation(PATH_PERMUTATION *Path_Permuta, ST_VECTOR* Point_Start, ST_VECTOR* Point_Inc, 
+                      ST_VECTOR* V_Start, ST_VECTOR* V_End, PATH_TYPE* Path_Type, fp32* A, fp32* R, fp32* T, 
+                      uint8_t num_module, uint8_t i);
+void Covert_coordinate(ST_VECTOR *a,COORDINATE _type);
+void NavRotation(ST_Nav *p_nav,PATH_PERMUTATION *Path_Permuta);
+void CheckPathEnd(ST_Nav *p_nav,PATH_PERMUTATION *Path_Permuta);
+void NavPosition(ST_Nav *p_nav,PATH_PERMUTATION *Path_Permuta);
+static void Path_Calibration(ST_Nav *p_nav,ST_Chassis_Run *pstChassis_run);
+void path_choose(ST_Nav *p_nav);
+void SET_NAV_PATH_AUTO(uint8_t number);
+void SET_NAV_PATH_VISION(uint8_t number);
+static void path_rotation(ST_Nav *p_nav);
+#endif
+
