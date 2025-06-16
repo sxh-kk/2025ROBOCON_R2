@@ -25,14 +25,6 @@ extern ACTION_STEP dribble_step_7;
 extern DRIBBLE_CHALLENGE Dribble_Challenge;
 extern DRIBBLE_CHALLENGE Dribble_Challenge_vision;
 
-extern ACTION_STEP Medium_Term_Action;
-
 extern uint8_t Dribble_Challenge_init;
 void dribble_challenge(void);
-void dribble_challenge_vision(void);
-void SET_SHOT_SPOT(uint8_t num);//发射
-void SET_AIM_SPOT(uint8_t num);
-void Restart_shoot_mode(uint8_t num);
-void Medium_Term_Inspection(void);//中期检查
-
 #endif

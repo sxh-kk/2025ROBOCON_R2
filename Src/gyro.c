@@ -89,9 +89,9 @@ unsigned char check_data_len_by_id(unsigned char id, unsigned char len, unsigned
 			if(EULER_DATA_LEN == len)
 			{
 				ret = (unsigned char)0x1;
-				gyro_data.pitch = get_signed_int(data) * NOT_MAG_DATA_FACTOR;
-				gyro_data.roll = get_signed_int(data + SINGLE_DATA_BYTES) * NOT_MAG_DATA_FACTOR;
-				gyro_data.yaw = -get_signed_int(data + SINGLE_DATA_BYTES * 2) * NOT_MAG_DATA_FACTOR;
+				gyro_rec_data.pitch = get_signed_int(data) * NOT_MAG_DATA_FACTOR;
+				gyro_rec_data.roll = get_signed_int(data + SINGLE_DATA_BYTES) * NOT_MAG_DATA_FACTOR;
+				gyro_rec_data.yaw = get_signed_int(data + SINGLE_DATA_BYTES * 2) * NOT_MAG_DATA_FACTOR;
 				
 			}
 			else
@@ -246,6 +246,9 @@ void clear_data(int clr_len)
 
 void gyro_data_deal(GYRO_DATA *gyro_data)
 {
+	gyro_data->pitch = gyro_rec_data.pitch;
+	gyro_data->roll = gyro_rec_data.roll;
+	gyro_data->yaw = gyro_rec_data.yaw;
 //	p_vision_data->pos_x = ClipFloat(p_vision_data->pos_x,-8000,8000);
 //	p_vision_data->pos_y = ClipFloat(p_vision_data->pos_y,-8000,8000);
 //	p_vision_data->Vx = ClipFloat(p_vision_data->Vx,-3000,3000);
@@ -256,7 +259,7 @@ void gyro_data_deal(GYRO_DATA *gyro_data)
 //	vision_handle_data.pos_x_cur = p_vision_data->pos_x;
 //	
 	
-	if(Fabs(gyro_handle_data.yaw_cur - gyro_handle_data.yaw_pre) > 10)
+	if(Fabs(gyro_handle_data.yaw_cur - gyro_handle_data.yaw_pre) > 370)
 	{
 		gyro_handle_data.yaw_cur = gyro_handle_data.yaw_pre;
 	}

@@ -99,6 +99,7 @@ typedef struct
  extern ACK_PAYLOAD nRF24L01_ack_pay;
  extern uint8_t nRF24L01_TxBuf[32];
  extern uint8_t nRF24L01_RxBuf[32];
+ extern uint8_t nrf_renewcnt;
 
 /* 函数声明 ------------------------------------------------------------------*/
 void NRF24L01_RX_Mode(void);					//配置为接收模式

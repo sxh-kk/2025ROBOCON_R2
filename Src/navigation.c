@@ -1,31 +1,35 @@
 #include "navigation.h"
 #include "pid.h"
-#include "chassis.h"
+#include "helm_chassis.h"
 #include "remote_control.h"
-#include "path.h"
 #include "vision.h"
+#include "math_function.h"
 
 #define TIM6_BASE_TIME 0.001 //tim6计一位数的时间 单位：s
 uint32_t TIM6_CNT;//tim6对应计数器 每1ms加一
 uint32_t TIM6_CNT_1;
 
+float speed_k_x = 1;
+float speed_k_y = 1.1;
+float speed_k_w = 1;
+
+float speed_k_vx = 1.2;
+float speed_k_vy = 1.2;
+
 bool path_with_pos_pid = 1; //PID纠偏标志位 测试好可以删除直接执行纠偏
 bool lock_yaw = 1;//锁yaw轴读取角度标志位
 
+float init_turn_speed = 8;
+
+float w_k = 0.05;
 uint8_t nav_test_pid = 0;
 
-/*******以下数组均存储对应的最新的四个数值*******************/
-fp32 arr_Robot_Q[4] = {0};       //存储机器人姿态角
-uint32_t arr_TIM6_Time[4] = {0}; //存储TIM2计数值
-fp32 arr_Robot_PosX[4] = {0};           //存储机器人X位姿
-fp32 arr_Robot_PosY[4] = {0};           //存储机器人Y位姿
-/********滤波结构体****************/
-ST_LPF Fvx = {0, 0, 0, 200, 0.002};
-ST_LPF Fvy = {0, 0, 0, 200, 0.002};
-ST_LPF Fw = {0, 0, 0, 60, 0.002};
+float LineAccelStep = 10;
 
-uint8_t flag_lpf = 0;
+uint8_t flag_global_manual = 1;
 
+uint8_t flag_init_init = 1;
+uint8_t flag_vision_stop = 1;
 /*******************************************************************************************
 函数名称：Robot_Navigation
 函数功能：机器人导航与控制计算、导航更新、PID控制以及电流命令发送。
@@ -42,48 +46,10 @@ uint8_t flag_lpf = 0;
 *******************************************************************************************/
 void Robot_Navigation(void)
 {
-	CalibrateRobotVelt(&stRobot);//得到全局坐标系下车的速度
 	navigation();
+	my_system_monitor.rate_cnt.NAVIGATION++;
 
 }
-
-
-/*******************************************************************************************
-函数名称：CalibrateRobotVelt()
-函数功能：校准机器人的速度，由求得的坐标增量计算机器人在全局坐标系下的速度（单位mm/s）
-输入：	  1.pstRobot 指向机器人总结构体的指针
-输出：	  1.机器人在全局坐标系下的速度
-备注：    1.函数中角速度的单位是(0.1°/s)
-*******************************************************************************************/
-
-void CalibrateRobotVelt(ST_ROBOT *pstRobot)
-{
-	
-		/*存储机器人坐标、姿态角、计数器计数值的数组更新*/
-		Push_Q_In(pstRobot->stPos.fpPosQ);
-		Push_Time_In(TIM6_CNT);
-		Push_RobotPosX_In(pstRobot->stPos.fpPosX);
-		Push_RobotPosY_In(pstRobot->stPos.fpPosY);
-
-		/*滤波*/ //mm/ms
-		Fvx.in = (arr_Robot_PosX[0] - arr_Robot_PosX[3]) / ((arr_TIM6_Time[0] - arr_TIM6_Time[3])); // x方向速度
-		Fvy.in = (arr_Robot_PosY[0] - arr_Robot_PosY[3]) / ((arr_TIM6_Time[0] - arr_TIM6_Time[3])); // y方向速度
-		Fw.in = (arr_Robot_Q[0] - arr_Robot_Q[3]) / ((arr_TIM6_Time[0] - arr_TIM6_Time[3]) * TIM6_BASE_TIME);        //角速度，方向从y轴逆转为正
-		
-	//	//mm/ms
-	//    pstRobot->stVelt_global.fpVx = (arr_Robot_PosX[0] - arr_Robot_PosX[3]) / ((arr_TIM6_Time[0] - arr_TIM6_Time[3])); // x方向速度
-	//    pstRobot->stVelt_global.fpVy = (arr_Robot_PosY[0] - arr_Robot_PosY[3]) / ((arr_TIM6_Time[0] - arr_TIM6_Time[3])); // y方向速度
-	//    pstRobot->stVelt_global.fpW = (arr_Robot_Q[0] - arr_Robot_Q[3]) / ((arr_TIM6_Time[0] - arr_TIM6_Time[3]) * TIM6_BASE_TIME);        //角速度，方向从y轴逆转为正
-
-		LpFilter(&Fvx);
-		LpFilter(&Fvy);
-		LpFilter(&Fw);
-
-    pstRobot->stVelt_global.fpVx = Fvx.out;
-    pstRobot->stVelt_global.fpVy = Fvy.out;
-    pstRobot->stVelt_global.fpW = Fw.out;
-}
-
 
 
 /*******************************************************************************************
@@ -96,42 +62,109 @@ void CalibrateRobotVelt(ST_ROBOT *pstRobot)
 		  3.轮子速度环的目标值
 		  
 备注：根据不同状态进行不同赋值 需根据实际情况再重新编写
+
+expect_robot_local_velt.Vy 为负时朝y正方向运动
+expect_robot_local_velt.Vx 为负时朝右
+expect_robot_local_velt.w 逆时针为正
+
+视觉规划
+//	LU			| y+	RU
+//					|			
+//					|	
+//----------|---------- x+
+//					|
+//					|
+//	LD			|			RD
 *******************************************************************************************/
 void navigation(void)
 {
 	switch (st_nav.nav_state)
-	{
-		case NAV_INIT:  //初始化
-//			stChassis_run.feed_forward_state = WITHOUT_FORWARD;
-			st_nav.nav_state = NAV_OFF;
-		
-		break;
-		
+	{	
 		case NAV_OFF://四轮无输出
-//			stChassis_run.pid_state = OPEN_LOOP; //开环
 			stChassis_run.feed_forward_state = WITHOUT_FORWARD;
 		    //直接将输出电流赋值为零
-			stChassis_run.leftup.fpU = 0;
-			stChassis_run.leftdown.fpU = 0;
-			stChassis_run.rightup.fpU = 0;
-			stChassis_run.rightdown.fpU = 0;
+			stChassis_run.leftup_vel.final_fpU = 0;
+			stChassis_run.leftdown_vel.final_fpU = 0;
+			stChassis_run.rightup_vel.final_fpU = 0;
+			stChassis_run.rightdown_vel.final_fpU = 0;
+		
+			stChassis_run.leftup_turn.inner.final_fpU = 0;
+			stChassis_run.leftdown_turn.inner.final_fpU = 0;
+			stChassis_run.rightup_turn.inner.final_fpU = 0;
+			stChassis_run.rightdown_turn.inner.final_fpU = 0;
+			CalculateVelocities( &Js_Value, &st_nav,80, 5000,80, 5000,80, 3);
+		break;
+		
+		case NAV_INIT:  //初始化
+			if(flag_init_init == 1)
+			{
+				switch_states[8] = 1;
+				switch_states[9] = 1;
+				switch_states[10] = 1;
+				switch_states[11] = 1;
+				flag_init_init = 0;
+			}
+			
+			
+			stChassis_run.feed_forward_state = WITHOUT_FORWARD;
+			//速度环转一圈
+			stChassis_run.leftup_turn.inner.fpDes = init_turn_speed;
+			stChassis_run.rightup_turn.inner.fpDes = init_turn_speed;
+			stChassis_run.leftdown_turn.inner.fpDes = init_turn_speed;
+			stChassis_run.rightdown_turn.inner.fpDes = init_turn_speed;
+		
+			if( switch_states[10] == 0)
+			{
+				stChassis_run.LU_wheel_turn.state = 1;
+				stChassis_run.leftup_turn.inner.fpDes = 0;
+			}
+			if( switch_states[11] == 0)
+			{
+				stChassis_run.RU_wheel_turn.state = 1;
+				stChassis_run.rightup_turn.inner.fpDes = 0;
+			}
+			if( switch_states[8] == 0)
+			{
+				stChassis_run.LD_wheel_turn.state = 1;
+				stChassis_run.leftdown_turn.inner.fpDes = 0;
+			}
+			if( switch_states[9] == 0)
+			{
+				stChassis_run.RD_wheel_turn.state = 1;
+				stChassis_run.rightdown_turn.inner.fpDes = 0;
+			}
+
+			if(!switch_states[8] && !switch_states[9] && !switch_states[10] && !switch_states[11])
+			{
+				st_nav.nav_state = NAV_STOP;
+				flag_stop = 1;
+			}
+
 		break;
 		
 		case NAV_STOP://四轮速度期望为0
 //			stChassis_run.pid_state = OPEN_LOOP;
 		    stChassis_run.feed_forward_state = WITHOUT_FORWARD;
 			//将目标速度赋值为零 锁死
-			stChassis_run.leftup.fpDes = 0;
-			stChassis_run.leftdown.fpDes = 0;
-			stChassis_run.rightup.fpDes = 0;
-			stChassis_run.rightdown.fpDes = 0;
+			stChassis_run.leftup_vel.fpDes = 0;
+			stChassis_run.leftdown_vel.fpDes = 0;
+			stChassis_run.rightup_vel.fpDes = 0;
+			stChassis_run.rightdown_vel.fpDes = 0;
+			//转向电机锁当前位置 只进一次
+			if(flag_stop == 1)
+			{
+				stChassis_run.leftup_turn.outer.fpDes = stChassis_run.leftup_turn.outer.fpFB;
+				stChassis_run.rightup_turn.outer.fpDes = stChassis_run.rightup_turn.outer.fpFB;
+				stChassis_run.leftdown_turn.outer.fpDes = stChassis_run.leftdown_turn.outer.fpFB;
+				stChassis_run.rightdown_turn.outer.fpDes = stChassis_run.rightdown_turn.outer.fpFB;
+				flag_stop = 0;
+			}
 		
 		
 		break;
-		
+			
 		case NAV_LOCK:
 				
-//			stChassis_run.pid_state=VELT_LOOP ;
 			stChassis_run.feed_forward_state =WITH_FORWARD;
 			
 			if(flag_lock==1)//记录下刚按下时的坐标，后续fpDes不会再更新 只进一次
@@ -140,118 +173,77 @@ void navigation(void)
 				st_nav.auto_path.pos_pid.y.fpDes =st_nav.auto_path.pos_pid.y.fpFB;
 				st_nav.auto_path.pos_pid.w.fpDes =st_nav.auto_path.pos_pid.w.fpFB;
 			
-//			st_nav.auto_path.pos_pid.w.fpDes*= RADIAN;//换成弧度
-			
 			flag_lock=0;
 			}
-//			st_nav.auto_path.pos_pid.w.fpFB *= RADIAN;//换成弧度
-		
+			
 			PID_Calc_Pos(&st_nav.auto_path.pos_pid.x);
 			PID_Calc_Pos(&st_nav.auto_path.pos_pid.y);
 			PID_Calc_Angle(&st_nav.auto_path.pos_pid.w);
 		
 			st_nav.expect_robot_global_velt.fpVx = st_nav.auto_path.pos_pid.x.fpU ;
-			st_nav.expect_robot_global_velt.fpVy = st_nav.auto_path.pos_pid.y.fpU ;
+			st_nav.expect_robot_global_velt.fpVy = -st_nav.auto_path.pos_pid.y.fpU ;
 			st_nav.expect_robot_global_velt.fpW = st_nav.auto_path.pos_pid.w.fpU ;
 			
 			Global_To_Local(&st_nav);
-			Chassis_solution(&st_nav, &stChassis_run);
+			Chassis_solution(&st_nav,&stChassis_run);
+		break;
 			
+		case NAV_LOCAL_MANUAL://局部坐标系手操
+		    stChassis_run.feed_forward_state = WITHOUT_FORWARD;
+			CalculateVelocities( &Js_Value, &st_nav,80, 3000,80, 3000,80, 3);
+		
+			ramp_signal(&st_nav.expect_robot_global_velt.fpVx,st_nav.auto_path.auto_path_vel.fpVx,LineAccelStep);
+			ramp_signal(&st_nav.expect_robot_global_velt.fpVy,st_nav.auto_path.auto_path_vel.fpVy,LineAccelStep);
 			
+			Global_To_Local(&st_nav);
+			Chassis_solution(&st_nav,&stChassis_run); //底盘解算
 		break;
 		
-		case NAV_LOCAL_MANUAL://局部坐标系手操
-//			stChassis_run.pid_state = VELT_LOOP;//速度环
-		    stChassis_run.feed_forward_state = WITH_FORWARD;
-			CalculateVelocities( &Js_Value, &st_nav,
-						 100, 2000,
-                         100, 2000,
-                         100, 2);
-//		    st_nav.expect_robot_global_velt.fpVx = vision_data_auto.joy_Vx;
-//			st_nav.expect_robot_global_velt.fpVy = vision_data_auto.joy_Vy;
-//			st_nav.expect_robot_global_velt.fpW = vision_data_auto.joy_w;
+		case NAV_YAW_LOCK_MANUAL://局部坐标系手操 锁yaw
+		    stChassis_run.feed_forward_state = WITHOUT_FORWARD;
+			CalculateVelocities( &Js_Value, &st_nav,80, 3000,80, 3000,80, 3);
+		
+			ramp_signal(&st_nav.expect_robot_global_velt.fpVx,st_nav.auto_path.auto_path_vel.fpVx,LineAccelStep);
+			ramp_signal(&st_nav.expect_robot_global_velt.fpVy,st_nav.auto_path.auto_path_vel.fpVy,LineAccelStep);
+		
+			st_nav.auto_path.pos_pid.w.fpDes = 0;
+			PID_Calc_Angle(&st_nav.auto_path.pos_pid.w);
+			st_nav.expect_robot_global_velt.fpW = st_nav.auto_path.pos_pid.w.fpU;
 		
 			Global_To_Local(&st_nav);
-			Chassis_solution(&st_nav, &stChassis_run); //底盘解算
-			
-		
+			Chassis_solution(&st_nav,&stChassis_run); //底盘解算
 		break;
 		
 		case NAV_GLOBAL_MANUAL://世界坐标系手操
-//			stChassis_run.pid_state = VELT_LOOP;
-		    stChassis_run.feed_forward_state = WITH_FORWARD;
-			CalculateVelocities( &Js_Value, &st_nav,
-                         100, 1500,
-                         100, 1500,
-                         60, 3);
-			Global_To_Local(&st_nav);//全局坐标系速度转化到局部坐标系
-			Chassis_solution(&st_nav, &stChassis_run); //底盘解算
+		    stChassis_run.feed_forward_state = WITHOUT_FORWARD;
+			CalculateVelocities( &Js_Value, &st_nav,80, 3000,80, 3000,80, 3);
 		
-		break;
+			//斜坡输入
+			ramp_signal(&st_nav.expect_robot_global_velt.fpVx,st_nav.auto_path.auto_path_vel.fpVx,LineAccelStep);
+			ramp_signal(&st_nav.expect_robot_global_velt.fpVy,st_nav.auto_path.auto_path_vel.fpVy,LineAccelStep);
 		
-		
-		case NAV_YAW_LOCK_MANUAL://yaw轴锁死手操//待改
-//			stChassis_run.feed_forward_state = WITH_FORWARD;
-//			CalculateVelocities( &Js_Value, &st_nav,
-//                         60, 1500,
-//                         60, 1500,
-//                         60, 2);
-//			Global_To_Local(&st_nav);//全局坐标系速度转化到局部坐标系
-//			PID_Calc_Pos(&st_nav.auto_path.pos_pid.w);
-//			stRobot.stVelt_global.fpW = st_nav.auto_path.pos_pid.w.fpU;
-//			Chassis_solution(&st_nav, &stChassis_run); //底盘解算
-		
-		
-		break;
-		
-		case NAV_PERMUTATION_PATH://自动路径
-//			stChassis_run.pid_state = VELT_LOOP;
-		    stChassis_run.feed_forward_state = WITH_FORWARD;
-		    //pid参数赋值
-
-			if(flag_permutation_path)
-			{
-				path_permutation_choose(&st_nav);//这里给Path_Permuta进行赋值--输入生成路径的基本参数
-				flag_permutation_path = 0;
-			}
+			st_nav.auto_path.pos_pid.w.fpDes += w_k * st_nav.expect_robot_global_velt.fpW ;
 			
-//			NavRotation(&st_nav,&Path_Permuta);//给出计算出的角度目标值
-			NavPosition(&st_nav,&Path_Permuta);//给出每个时刻计算出的x y目标值
-			CheckPathEnd(&st_nav,&Path_Permuta);
-			
-			if(flag_lock_permutation_path==1)
+			if(flag_global_manual == 1)
 			{
 				st_nav.auto_path.pos_pid.w.fpDes = st_nav.auto_path.pos_pid.w.fpFB;
-				flag_lock_permutation_path = 0;
+				flag_global_manual = 0;
 			}
-			
-			if(path_with_pos_pid)//纠偏
+			if(fabs(st_nav.expect_robot_global_velt.fpW) > 30)
 			{
-				PID_Calc_Pos(&st_nav.auto_path.pos_pid.x);
-				PID_Calc_Pos(&st_nav.auto_path.pos_pid.y);
-				PID_Calc_Angle(&st_nav.auto_path.pos_pid.w);
+				st_nav.auto_path.pos_pid.w.fpDes += 0.09*Sgn(st_nav.expect_robot_global_velt.fpW);
+			}
+			st_nav.auto_path.pos_pid.w.fpDes = ClipFloat(st_nav.auto_path.pos_pid.w.fpDes,-170,170);
 		
-				st_nav.expect_robot_global_velt.fpVx = st_nav.auto_path.pos_pid.x.fpU + st_nav.auto_path.auto_path_vel.fpVx;
-				st_nav.expect_robot_global_velt.fpVy = st_nav.auto_path.pos_pid.y.fpU + st_nav.auto_path.auto_path_vel.fpVy;
-				st_nav.expect_robot_global_velt.fpW = st_nav.auto_path.pos_pid.w.fpU + st_nav.auto_path.auto_path_vel.fpW;
-
-				
-			}
-			else
-			{
-				st_nav.expect_robot_global_velt.fpVx = st_nav.auto_path.auto_path_vel.fpVx;
-				st_nav.expect_robot_global_velt.fpVy = st_nav.auto_path.auto_path_vel.fpVy;
-				st_nav.expect_robot_global_velt.fpW = st_nav.auto_path.auto_path_vel.fpW;
-			}
-			
+			PID_Calc_Angle(&st_nav.auto_path.pos_pid.w);
+			st_nav.expect_robot_global_velt.fpW = st_nav.auto_path.pos_pid.w.fpU ;
 			Global_To_Local(&st_nav);//全局坐标系速度转化到局部坐标系
-			Chassis_solution(&st_nav, &stChassis_run); //底盘解算	
-
+			Chassis_solution(&st_nav, &stChassis_run); //底盘解算
 		break;
-
+			
 		case NAV_AUTO_PATH:
 //			chassis_run.pid_state=VELT_LOOP;
-			stChassis_run.feed_forward_state =WITH_FORWARD;
+			stChassis_run.feed_forward_state =WITHOUT_FORWARD;
 	
 			path_choose(&st_nav);//选择哪个打点路径:这里主要使用精细校准模式
 		
@@ -267,14 +259,10 @@ void navigation(void)
 				PID_Calc_Pos(&st_nav.auto_path.pos_pid.x);
 				PID_Calc_Pos(&st_nav.auto_path.pos_pid.y);
 				PID_Calc_Angle(&st_nav.auto_path.pos_pid.w);
-		
-				st_nav.expect_robot_global_velt.fpVx = st_nav.auto_path.pos_pid.x.fpU + st_nav.auto_path.auto_path_vel.fpVx;
-				
-//				st_nav.expect_robot_global_velt.fpVx = st_nav.auto_path.pos_pid.x.fpU + st_nav.auto_path.auto_path_vel.fpVx; //
-				
-				st_nav.expect_robot_global_velt.fpVy = st_nav.auto_path.pos_pid.y.fpU + st_nav.auto_path.auto_path_vel.fpVy;
-				st_nav.expect_robot_global_velt.fpW = st_nav.auto_path.pos_pid.w.fpU;
 
+				st_nav.expect_robot_global_velt.fpVx = st_nav.auto_path.auto_path_vel.fpVx + st_nav.auto_path.pos_pid.x.fpU;
+				st_nav.expect_robot_global_velt.fpVy = -st_nav.auto_path.auto_path_vel.fpVy - st_nav.auto_path.pos_pid.y.fpU;
+				st_nav.expect_robot_global_velt.fpW = st_nav.auto_path.pos_pid.w.fpU;
 				
 			}
 			else
@@ -288,102 +276,114 @@ void navigation(void)
 			Chassis_solution(&st_nav, &stChassis_run); //底盘解算	
 			
 		break;
+		
+			
+		case NAV_PERMUTATION_PATH:
+			stChassis_run.feed_forward_state =WITHOUT_FORWARD;
+			
+			if(flag_permutation_path==1)//保证只有在一段大路径的每一段小路径开头才进行选择路径
+			{														//或者是两段大路径切换时才进行选择，防止多次进行重复打点
+				path_permutation_choose(&st_nav);
+				flag_permutation_path=0;
+			}
+			NavPosition(&st_nav,&Path_Permuta);
+			
+			CheckPathEnd(&st_nav,&Path_Permuta);
+			
+			PID_Calc_Pos(&st_nav.auto_path.pos_pid.x);
+			PID_Calc_Pos(&st_nav.auto_path.pos_pid.y);
+			PID_Calc_Angle(&st_nav.auto_path.pos_pid.w);
+
+			st_nav.expect_robot_global_velt.fpVx = -st_nav.auto_path.auto_path_vel.fpVx ;
+			st_nav.expect_robot_global_velt.fpVy = -st_nav.auto_path.auto_path_vel.fpVy ;
+//			st_nav.expect_robot_global_velt.fpW = st_nav.auto_path.pos_pid.w.fpU;
+			
+			Global_To_Local(&st_nav);//全局坐标系速度转化到局部坐标系
+			Chassis_solution(&st_nav, &stChassis_run); //底盘解算	
+			
+		break;
 			
 		case NAV_VISION:
-			stChassis_run.feed_forward_state =WITH_FORWARD;
-			if(vision_key_control == true)//视觉键盘控制
+			stChassis_run.feed_forward_state =WITHOUT_FORWARD;
+			if(vision_data_auto.is_planning == 1)//1正在规划
 			{
-				st_nav.auto_path.auto_path_vel.fpVx = 1000 * vision_data_key_control.Vx;
-				st_nav.auto_path.auto_path_vel.fpVy = 1000 * vision_data_key_control.Vy;
-				st_nav.auto_path.auto_path_vel.fpW = vision_data_key_control.w;
+				flag_vision_stop = 1;//锁
+	//			st_nav.auto_path.pos_pid.x.fpDes = vision_data_auto.des_pos_x;
+	//			st_nav.auto_path.pos_pid.y.fpDes = vision_data_auto.des_pos_y;
+	//			st_nav.auto_path.pos_pid.w.fpDes = vision_data_auto.des_pos_w;
 				
-				st_nav.expect_robot_global_velt.fpVx = st_nav.auto_path.auto_path_vel.fpVx;
-				st_nav.expect_robot_global_velt.fpVy = st_nav.auto_path.auto_path_vel.fpVy;
-				st_nav.expect_robot_global_velt.fpW = st_nav.auto_path.auto_path_vel.fpW;
-			}
-			else
-			{
-				st_nav.auto_path.pos_pid.x.fpDes = vision_data_auto.des_pos_x;
-				st_nav.auto_path.pos_pid.y.fpDes = vision_data_auto.des_pos_y;
-//				st_nav.auto_path.pos_pid.w.fpDes = vision_data_auto.des_pos_w;
-				
-				st_nav.auto_path.auto_path_vel.fpVx = vision_data_auto.Vx;
-				st_nav.auto_path.auto_path_vel.fpVy = vision_data_auto.Vy;
-//				st_nav.auto_path.pos_pid.w.fpDes = vision_data_auto.w;
+				st_nav.auto_path.auto_path_vel.fpVx = -vision_data_auto.Vx;
+				st_nav.auto_path.auto_path_vel.fpVy = -vision_data_auto.Vy;
+				st_nav.auto_path.auto_path_vel.fpW = vision_data_auto.w;
 				
 				if(flag_lock_vision==1)
 				{
-				st_nav.auto_path.pos_pid.w.fpDes = st_nav.auto_path.pos_pid.w.fpFB;
-				flag_lock_vision = 0;
+					st_nav.auto_path.pos_pid.w.fpDes = st_nav.auto_path.pos_pid.w.fpFB;
+					flag_lock_vision = 0;
 				}
 				
-//				if(up_robot_state == ROBOT_AIM)
-//				{
-//					st_nav.auto_path.pos_pid.w.fpDes = st_nav.auto_path.pos_pid.w.fpFB + aim_data_auto.chassis_yaw;
-//					
-//				}
-				
-				PID_Calc_Pos(&st_nav.auto_path.pos_pid.x);
-				PID_Calc_Pos(&st_nav.auto_path.pos_pid.y);	
-				PID_Calc_Pos(&st_nav.auto_path.pos_pid.w);	
+	//			PID_Calc_Pos(&st_nav.auto_path.pos_pid.x);
+	//			PID_Calc_Pos(&st_nav.auto_path.pos_pid.y);	
+	//			PID_Calc_Angle(&st_nav.auto_path.pos_pid.w);
 				//加上pid纠偏量
-				st_nav.expect_robot_global_velt.fpVx = st_nav.auto_path.pos_pid.x.fpU + st_nav.auto_path.auto_path_vel.fpVx;
-				st_nav.expect_robot_global_velt.fpVy = st_nav.auto_path.pos_pid.y.fpU + st_nav.auto_path.auto_path_vel.fpVy;
-				st_nav.expect_robot_global_velt.fpW = st_nav.auto_path.pos_pid.w.fpU;
+	//			st_nav.expect_robot_global_velt.fpVx = -st_nav.auto_path.pos_pid.x.fpU + st_nav.auto_path.auto_path_vel.fpVx;
+	//			st_nav.expect_robot_global_velt.fpVy = -st_nav.auto_path.pos_pid.y.fpU + st_nav.auto_path.auto_path_vel.fpVy;
+	//			st_nav.expect_robot_global_velt.fpW = st_nav.auto_path.pos_pid.w.fpU + st_nav.auto_path.auto_path_vel.fpW;
+
+				//纯速度环
+				st_nav.expect_robot_global_velt.fpVx = st_nav.auto_path.auto_path_vel.fpVx;
+				st_nav.expect_robot_global_velt.fpVy = st_nav.auto_path.auto_path_vel.fpVy;
+
+				Global_To_Local(&st_nav);//全局坐标系速度转化到局部坐标系
 				
+				Chassis_solution(&st_nav, &stChassis_run); //底盘解算
 			}
 			
-			Global_To_Local(&st_nav);//全局坐标系速度转化到局部坐标系
-			
-			Chassis_solution(&st_nav, &stChassis_run); //底盘解算
-		
+			else if(vision_data_auto.is_planning == 0)//停止规划
+			{
+					//将目标速度赋值为零 锁死
+				stChassis_run.leftup_vel.fpDes = 0;
+				stChassis_run.leftdown_vel.fpDes = 0;
+				stChassis_run.rightup_vel.fpDes = 0;
+				stChassis_run.rightdown_vel.fpDes = 0;
+				//转向电机锁当前位置 只进一次
+				if(flag_vision_stop == 1)
+				{
+					stChassis_run.leftup_turn.outer.fpDes = stChassis_run.leftup_turn.outer.fpFB;
+					stChassis_run.rightup_turn.outer.fpDes = stChassis_run.rightup_turn.outer.fpFB;
+					stChassis_run.leftdown_turn.outer.fpDes = stChassis_run.leftdown_turn.outer.fpFB;
+					stChassis_run.rightdown_turn.outer.fpDes = stChassis_run.rightdown_turn.outer.fpFB;
+					flag_stop = 0;
+				}
+			}
 			
 		break;
 			
-		case NAV_AIM_MANUAL:
-			stChassis_run.feed_forward_state = WITH_FORWARD;
-		
-			CalculateVelocities( &Js_Value, &st_nav,
-						 100, 2000,
-                         100, 2000,
-                         100, 2);
-//			st_nav.auto_path.pos_pid.w.fpDes = st_nav.auto_path.pos_pid.w.fpFB + aim_data_auto.chassis_yaw;
-			PID_Calc_ang_aim(&st_nav.auto_path.pos_pid.w);
-			st_nav.expect_robot_global_velt.fpW = st_nav.auto_path.pos_pid.w.fpU ;
-			Global_To_Local(&st_nav);
-			Chassis_solution(&st_nav, &stChassis_run); //底盘解算
-		
-		break;
 			
 		case NAV_CALIBRATION://标定前馈电流
 		
-//			st_nav.expect_robot_local_velt.fpVx = 0;
-//			st_nav.expect_robot_local_velt.fpVy = 0;
-//			st_nav.expect_robot_local_velt.fpW = -calibration_target_vel;
-		
-			CalculateVelocities( &Js_Value, &st_nav, 60, 2000 ,60, 2000, 60, 3);
-		
-			Global_To_Local(&st_nav);//全局坐标系速度转化到局部坐标系
-			
-			Chassis_solution(&st_nav, &stChassis_run); //底盘解算
-		
-			calibration_LU.balance_current = (stChassis_run.leftup.fpDes - stChassis_run.leftup.fpFB) * calibration_LU.calibration_k;
-			calibration_RU.balance_current = (stChassis_run.rightup.fpDes - stChassis_run.rightup.fpFB) * calibration_RU.calibration_k;
-			calibration_LD.balance_current = (stChassis_run.leftdown.fpDes - stChassis_run.leftdown.fpFB) * calibration_LD.calibration_k;
-			calibration_RD.balance_current = (stChassis_run.rightdown.fpDes - stChassis_run.rightdown.fpFB) * calibration_RD.calibration_k;
-		
-			calibration_LU.calibration_current += calibration_LU.balance_current;
-			calibration_RU.calibration_current += calibration_RU.balance_current;
-			calibration_LD.calibration_current += calibration_LD.balance_current;
-			calibration_RD.calibration_current += calibration_RD.balance_current;
+//			stChassis_run.leftup_turn.inner.fpDes = calibration_target_vel;
+//			stChassis_run.rightup_turn.inner.fpDes = calibration_target_vel;
+//			stChassis_run.leftdown_turn.inner.fpDes = calibration_target_vel;
+//			stChassis_run.rightdown_turn.inner.fpDes = calibration_target_vel;
+//		
+//			calibration_LU.balance_current = (stChassis_run.leftup_turn.inner.fpDes - stChassis_run.leftup_turn.inner.fpFB) * calibration_LU.calibration_k;
+//			calibration_RU.balance_current = (stChassis_run.rightup_turn.inner.fpDes - stChassis_run.rightup_turn.inner.fpFB) * calibration_LU.calibration_k;
+//			calibration_LD.balance_current = (stChassis_run.leftdown_turn.inner.fpDes - stChassis_run.leftdown_turn.inner.fpFB) * calibration_LU.calibration_k;
+//			calibration_RD.balance_current = (stChassis_run.rightdown_turn.inner.fpDes - stChassis_run.rightdown_turn.inner.fpFB) * calibration_LU.calibration_k;
+//		
+//			calibration_LU.calibration_current += calibration_LU.balance_current;
+//			calibration_RU.calibration_current += calibration_RU.balance_current;
+//			calibration_LD.calibration_current += calibration_LD.balance_current;
+//			calibration_RD.calibration_current += calibration_RD.balance_current;
 		
 		break;
 		
 		case NAV_TEST_PID_x://测定pid参数
-			stChassis_run.feed_forward_state =WITH_FORWARD;//有前馈
+			stChassis_run.feed_forward_state =WITHOUT_FORWARD;//有前馈
 		
 			PID_Calc_Pos(&st_nav.auto_path.pos_pid.x);
-			st_nav.expect_robot_global_velt.fpVx = st_nav.auto_path.pos_pid.x.fpU;
+			st_nav.expect_robot_global_velt.fpVx = -st_nav.auto_path.pos_pid.x.fpU;
 			
 				
 			Global_To_Local(&st_nav);
@@ -392,10 +392,10 @@ void navigation(void)
 		break;
 		
 		case NAV_TEST_PID_y://测定pid参数
-			stChassis_run.feed_forward_state =WITH_FORWARD;//有前馈
+			stChassis_run.feed_forward_state =WITHOUT_FORWARD;//有前馈
 		
 			PID_Calc_Pos(&st_nav.auto_path.pos_pid.y);
-			st_nav.expect_robot_global_velt.fpVy = st_nav.auto_path.pos_pid.y.fpU;
+			st_nav.expect_robot_global_velt.fpVy = -st_nav.auto_path.pos_pid.y.fpU;
 			
 				
 			Global_To_Local(&st_nav);
@@ -404,9 +404,11 @@ void navigation(void)
 		break;
 		
 		case NAV_TEST_PID_w://测定pid参数
-			stChassis_run.feed_forward_state =WITH_FORWARD;//有前馈
+			//陀螺仪视角下 发一个正角速度 角度会变小 在接收的时候直接取消负号了 已经改完
+			//视觉视角下 直接收视觉角度
+			stChassis_run.feed_forward_state =WITHOUT_FORWARD;//有前馈
 		
-			PID_Calc_Pos(&st_nav.auto_path.pos_pid.w);
+			PID_Calc_Angle(&st_nav.auto_path.pos_pid.w);
 			st_nav.expect_robot_global_velt.fpW = st_nav.auto_path.pos_pid.w.fpU;
 			
 				
@@ -416,23 +418,9 @@ void navigation(void)
 		break;
 		
 		case NAV_TEST_PID_chassis://测定pid参数
-			stChassis_run.feed_forward_state =WITH_FORWARD;//有前馈
+			stChassis_run.feed_forward_state =WITHOUT_FORWARD;//有前馈
 		
 		break;
-		
-//		case NAV_PERMUTATION_PATH://参数切换的自动路径
-//			
-//		
-//		break;
-//		
-//		case NAV_PATHPLANNING://视觉路径规划
-//			
-//			
-//		break;
-//		
-//		case NAV_MANUAL_PATH:
-//			
-//		break;
 		
 		default:
 			
@@ -441,74 +429,6 @@ void navigation(void)
 	}
 
 }
-
-
-/*******************************************************************************************
-函数名称：Push_Q_In()
-函数功能：将新的角度值存入数组中
-输入：	  fpQ  待存入的角度值
-输出：	  无
-备注：
-*******************************************************************************************/
-void Push_Q_In(fp32 fpQ)
-{
-    uint8_t i;
-    for (i = 3; i >= 1; i--)
-    {
-        arr_Robot_Q[i] = arr_Robot_Q[i - 1];
-    }
-    arr_Robot_Q[0] = fpQ;
-}
-/*******************************************************************************************
-函数名称：Push_Time_In()
-函数功能：将新的计数值存入数组中
-输入：	  uiT  待存入的计数值
-输出：	  无
-备注：
-*******************************************************************************************/
-void Push_Time_In(uint32_t uiT)
-{
-    uint8_t i;
-    for (i = 3; i >= 1; i--)
-    {
-        arr_TIM6_Time[i] = arr_TIM6_Time[i - 1];
-    }
-    arr_TIM6_Time[0] = uiT;
-}
-/*******************************************************************************************
-函数名称：Push_RobotPosX_In()
-函数功能：将机器人新的X位姿存入数组
-输入：	  fpX  待存入的计数值
-输出：	  无
-备注：
-*******************************************************************************************/
-void Push_RobotPosX_In(fp32 fpX)
-{
-    uint8_t i;
-    for (i = 3; i >= 1; i--)
-    {
-        arr_Robot_PosX[i] = arr_Robot_PosX[i - 1];
-    }
-    arr_Robot_PosX[0] = fpX;
-}
-
-/*******************************************************************************************
-函数名称：Push_RobotPosY_In()
-函数功能：将机器人新的Y位姿存入数组
-输入：	  fpX  待存入的计数值
-输出：	  无
-备注：
-*******************************************************************************************/
-void Push_RobotPosY_In(fp32 fpY)
-{
-    uint8_t i;
-    for (i = 3; i >= 1; i--)
-    {
-        arr_Robot_PosY[i] = arr_Robot_PosY[i - 1];
-    }
-    arr_Robot_PosY[0] = fpY;
-}
-
 /*******************************************************************************************
 函数名称：Global_To_Local()
 函数功能：将世界坐标系下的速度期望转换为局部坐标系下速度期望 mm/s
@@ -520,25 +440,17 @@ void Push_RobotPosY_In(fp32 fpY)
 void Global_To_Local(ST_Nav *p_nav) 
 {
 	float radian_transform;  //转换所需弧度值夹角
-	if( (st_nav.nav_state == NAV_LOCAL_MANUAL) ||(st_nav.nav_state == NAV_VISION) ||(st_nav.nav_state == NAV_TEST_PID_w) || (st_nav.nav_state == NAV_AIM_MANUAL) )//后改 暂时这样
+	if( (st_nav.nav_state == NAV_LOCAL_MANUAL)||(st_nav.nav_state == NAV_TEST_PID_w) 
+		|| (st_nav.nav_state == NAV_TEST_PID_x) || (st_nav.nav_state == NAV_TEST_PID_y) )//后改 暂时这样
 	{
 		radian_transform = 0;//无需转换
 	}
-	else if((st_nav.nav_state == NAV_YAW_LOCK_MANUAL) || (st_nav.nav_state == NAV_LOCK) || (st_nav.nav_state == NAV_AUTO_PATH))//锁yaw和锁当前位置
-	{
-		if(lock_yaw == 1)//锁yaw轴时只进一次 读当前角度
-		{
-			radian_transform = DegToRad (stRobot.stPos.fpPosQ);//弧度
-//			st_nav.auto_path.pos_pid.w.fpDes = st_nav.auto_path.pos_pid.w.fpFB;  //目标等于当前反馈 均为角度值
-			lock_yaw = 0;
-		}
-	}
 	else
 	{
-		radian_transform = DegToRad (stRobot.stPos.fpPosQ);//转换为弧度
+		radian_transform = -DegToRad (stRobot.stPos.fpPosQ);//转换为弧度
 	}
     // 使用旋转矩阵进行坐标变换
-	p_nav->expect_robot_local_velt.fpVx = p_nav->expect_robot_global_velt.fpVx * cosf(radian_transform) + p_nav->expect_robot_global_velt.fpVy * sinf(radian_transform);
+	p_nav->expect_robot_local_velt.fpVx = p_nav->expect_robot_global_velt.fpVx * cosf(radian_transform) - p_nav->expect_robot_global_velt.fpVy * sinf(radian_transform);
 	p_nav->expect_robot_local_velt.fpVy = p_nav->expect_robot_global_velt.fpVx * sinf(radian_transform) + p_nav->expect_robot_global_velt.fpVy * cosf(radian_transform);
 	p_nav->expect_robot_local_velt.fpW = p_nav->expect_robot_global_velt.fpW;
 }

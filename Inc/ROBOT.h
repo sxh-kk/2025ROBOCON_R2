@@ -64,7 +64,6 @@ typedef double fp64;
  * -----------------------------------------------------
  */
 
-
 /**
  * 随动轮相关常量定义
  * -----------------------------------------------------
@@ -109,32 +108,6 @@ typedef double fp64;
 #define FW_Rob_Len 208.7349f//203.3450369f//259.92f//147.12994232f                         // 随动轮中心与机器人中心的距离
 #define FW_rob_Alpha 0.f//-1.5707963267948966192313216916398f // 随动轮坐标与机器人坐标的夹角（单位：弧度）
 
-/*dt35*/
-/*              |dt35_y1
-                |y+
-                |
-   dt35_x2 —————————————x+  dt35_x1
-                |
-                |
-                |dt35_y2
-*/
-//matlab标定的电压模拟量线性变换到实际距离（mm）的系数
-#define K_DT35_X1 0
-#define K_DT35_X2 0.781f //0.7825f
-#define K_DT35_Y1 0.7811f// 0.8037f//0.7898f
-#define K_DT35_Y2 0
-#define B_DT35_X1 0
-#define B_DT35_X2 66.262f //-8.301f//52.301f
-#define B_DT35_Y1 61.308f //0.992f //31.757f
-#define B_DT35_Y2 0
-
-
-// 距离
-#define DT35_X1_to_center 320.00f
-#define DT35_X2_to_center 285.50f
-#define DT35_Y1_to_center 251.50f
-#define DT35_Y2_to_center 320.00f
-
 /*场地参数*/
 #define POS_X_MAX 8000
 #define POS_Y_MAX 8000
@@ -143,7 +116,6 @@ typedef double fp64;
 typedef enum
 {
     FOLLOWER,
-    DT35,
     VISION
 
 } update_pos_mode;
@@ -164,6 +136,16 @@ typedef enum
     POLAR    //极坐标系
 }COORDINATE;
 
+typedef enum
+{
+	DEBUG,
+	PATH,
+	ACTION,
+	PATH_VISION,
+	SHOT_CHALLENGE,
+	DRIBBLE
+}Key_board_Mode;
+extern Key_board_Mode key_board_mode;
 	
 /** -----------------------------
 ================================
@@ -203,41 +185,84 @@ typedef struct
     float fpThetha; // 向量与X轴角度（单位:弧度）
 } ST_VECTOR;
  
-typedef enum
+//typedef enum
+//{   
+//	//轮系电机
+//	WHEEL_LeftUp_vel,			//0
+//	WHEEL_RightUp_vel,			//1
+//	WHEEL_LeftDown_vel,			//2
+//	WHEEL_RightDown_vel,		//3
+//	WHEEL_LeftUp_turn,			//4
+//	WHEEL_RightUp_turn,			//5
+//	WHEEL_LeftDown_turn,		//6
+//	WHEEL_RightDown_turn,		//7
+//	
+//	//定位
+//	FOLLOWER_LOC,			//8 //随动轮
+//	MID360_LOC,				//9 //mid360
+//	
+//	GYRO_REC,				//10 //陀螺仪接收
+//	UPPER_TO_LOWER,			//11 //接收上板数据
+//	LOWER_TO_UPPER,			//12 //向上板发数据
+//	
+//	REMOTE_CTRL,			//13 //遥控器
+//	
+//	TO_AIR_OPERATE_BOARD,	//14 //向气动板发送数据
+//	AIR_OPERATE_BOARD_DT35,  //15 //气动板接收
+//	AIR_OPERATE_BOARD_TRA,
+//	
+//	VISION_REC,			 	//16 //接收视觉数据
+//	VISION_TRAN,			//17 //向视觉发送数据
+//	
+//	VISION_REC_LWIP,		//18
+//	
+//}RATE;
+
+typedef struct
 {   
-	//轮系电机
-	WHEEL_LeftUp,			//0
-	WHEEL_RightUp,			//1
-	WHEEL_LeftDown,			//2
-	WHEEL_RightDown,		//3
+		//轮系电机
+	uint16_t WHEEL_LeftUp_vel;		//0
+	uint16_t WHEEL_RightUp_vel;			//1
+	uint16_t WHEEL_LeftDown_vel;			//2
+	uint16_t WHEEL_RightDown_vel;		//3
+	uint16_t WHEEL_LeftUp_turn;			//4
+	uint16_t WHEEL_RightUp_turn;			//5
+	uint16_t WHEEL_LeftDown_turn;		//6
+	uint16_t WHEEL_RightDown_turn;		//7
 	
 	//定位
-	FOLLOWER_LOC,			//4 //随动轮
-	DT35_LOC,				//5 //DT35
-	MID360_LOC,				//6 //mid360
+	uint16_t FOLLOWER_LOC;			//8 //随动轮
+	uint16_t MID360_LOC;				//9 //mid360
 	
-	GYRO_REC,				//7 //陀螺仪接收
-	UPPER_TO_LOWER,			//8 //接收上板数据
-	LOWER_TO_UPPER,			//9 //向上板发数据
+	uint16_t GYRO_REC;				//10 //陀螺仪接收
+	uint16_t UPPER_TO_LOWER;			//11 //接收上板数据
+	uint16_t LOWER_TO_UPPER;			//12 //向上板发数据
 	
-	REMOTE_CTRL,			//10 //遥控器
+	uint16_t REMOTE_CTRL;			//13 //遥控器
 	
-	TO_AIR_OPERATE_BOARD,	//11 //向气动板发送数据
-	AIR_OPERATE_BOARD_REC,  //12 //气动板接收
+	uint16_t TO_AIR_OPERATE_BOARD;	//14 //向气动板发送数据
+	uint16_t AIR_OPERATE_BOARD_DT35;  //15 //气动板接收
+	uint16_t AIR_OPERATE_BOARD_TRA;
 	
-	VISION_REC,			 	//13 //接收视觉数据
-	VISION_TRAN,				//14 //向视觉发送数据
+	uint16_t VISION_REC_LWIP;		//18
+	uint16_t NAVIGATION;
 	
-	VISION_REC_LWIP				//15
-	
-}RATE;
+}MONITOR;
 
 /*系统自检结构体*/
+//typedef struct
+//{
+//	uint32_t time_base;//每1ms自加一次 作为时间基准
+//	uint16_t rate_cnt[20];
+//	uint16_t rate_fps[20];
+
+//} ST_SYSTEM_MONITOR;
+
 typedef struct
 {
 	uint32_t time_base;//每1ms自加一次 作为时间基准
-	uint16_t rate_cnt[20];
-	uint16_t rate_fps[20];
+	MONITOR rate_cnt;
+	MONITOR rate_fps;
 
 } ST_SYSTEM_MONITOR;
 
@@ -263,7 +288,6 @@ typedef struct
 	float fpPreFB;
 
     float fpE;    // 本次偏差
-	float fpEcur; // 要乘的误差
     float fpPreE; // 上次偏差
     float fpSumE; // 总偏差
 	float fpElimit;
@@ -289,7 +313,28 @@ typedef struct
     float fpEMin; // 偏差死区
 	
 	float forward_num; //速度前馈
+	
+	float final_fpU;//加上前馈的总电流
 } ST_PID;
+
+//双环pid结构体
+typedef struct
+{
+	ST_PID inner;
+	ST_PID outer;
+}ST_CASCADE_PID;
+
+/*TD（微分跟踪器）结构体*/
+typedef struct
+{
+    float x1;  // TD 生成的目标位置（平滑位置）
+    float x2;  // TD 生成的目标速度（平滑速度）
+    float x;   // 当前目标与实际目标的偏差，用于计算平滑控制
+    float r;   // TD 阻尼因子，影响响应速度，越大响应越快
+    float h;   // TD 滤波因子，影响系统平滑度，越大越平滑
+    float T;   // TD 时间步长，影响更新频率，通常与系统采样时间相同
+    float aim; // 系统期望达到的目标位置
+} ST_TD;
 
 /*定位结构体（机器人整车ST_ROBOT）*/
 // 坐标结构体
@@ -305,7 +350,7 @@ typedef struct
 {
     float fpVx; // Ｘ方向速度（单位mm/s）
     float fpVy; // Y方向速度（单位：mm/s）
-    float fpW;  // 角速度（单位0.1度/s）
+    float fpW;  // 角速度（单位度/s）
 } ST_VEL;
 
 typedef struct
@@ -337,13 +382,6 @@ typedef struct
 	float roll;
 	float yaw;
 	
-	float a_x;
-	float a_y;
-	float a_z;
-	
-	float pitch_vel;
-	float roll_vel;
-	float yaw_vel;
 }GYRO_DATA;
 
 typedef struct
@@ -352,34 +390,6 @@ typedef struct
 	float yaw_cur;
 
 }GYRO_HANDLE_DATA;
-
-/*dt35*/
-// 四个DT35
-/*              |dt35_y1
-                |y+
-                |
-   dt35_x2 —————————————x+  dt35_x1
-                |
-                |
-                |dt35_y2*/
-typedef struct
-{
-    float dt35_voltage_x1, dt35_voltage_x2, dt35_voltage_y1, dt35_voltage_y2;                 // can接收 电压模拟量
-    float dt35_x1, dt35_x2, dt35_y1, dt35_y2; // 在locate_algorithm.c里DT35到墙的距离
-    float robot_x, robot_y;//机器人中心到墙的距离，在locate_algorithm.c里加上
-	float robot_x1_vision, robot_y1_vision,robot_x2_vision,robot_y2_vision;
-    float robot_q;//机器人中心姿态角
-} ST_DT35;
-
-typedef struct
-{
-	float robot_x_pre;
-	float robot_y_pre;
-	
-	float robot_x_cur;
-	float robot_y_cur;
-
-}DT35_HANDLE_DATA;
 
 /*导航结构体（包含）*/
 typedef struct
@@ -419,8 +429,8 @@ typedef struct
 //导航标志位
 typedef enum
 {
-	NAV_INIT,             // 0 初始化
-    NAV_OFF,              // 1 四轮无输出
+	NAV_OFF,              // 0 四轮无输出
+	NAV_INIT,             // 1 初始化
     NAV_STOP,             // 2 四轮速度期望为0
 	NAV_LOCK,			  // 3 锁当前位置
     NAV_LOCAL_MANUAL,     // 4 机器坐标系下的手柄操作
@@ -431,10 +441,10 @@ typedef enum
 	NAV_PERMUTATION_PATH, // 9 一段一段的路径导航
 	NAV_AIM_MANUAL,			 //10
 	
-	NAV_CALIBRATION,	  // 10 标定前馈电流
-	NAV_TEST_PID_x,		  // 11	
-	NAV_TEST_PID_y,		  // 12
-	NAV_TEST_PID_w,		  // 13
+	NAV_CALIBRATION,	  // 11 标定前馈电流
+	NAV_TEST_PID_x,		  // 12	
+	NAV_TEST_PID_y,		  // 13
+	NAV_TEST_PID_w,		  // 14
 	NAV_TEST_PID_chassis	//14
 
 	
@@ -444,6 +454,27 @@ typedef enum
 
 } ST_Nav_State; 
 
+
+//上层整车总状态
+typedef enum
+{
+	ROBOT_NONE,				//整车待机状态 		0
+	ROBOT_RADAY,			//准备				1
+	ROBOT_RECIEVE,			//接球				2
+//	ROBOT_CATCH,			//捡球
+	ROBOT_TAP,				//拍球				3
+	ROBOT_PLACE,			//放球				4
+	ROBOT_FORCE,
+	ROBOT_AIM,				//瞄准				5
+	ROBOT_SHOOT,			//发射				6
+//	ROBOT_PASS,				//传球
+	ROBOT_HOMING,			//归位
+	ROBOT_TAKEBACK,			//收回
+	ROBOT_INIT
+	
+}UP_ROBOT_STATE;
+
+extern UP_ROBOT_STATE up_robot_state;
 //路线类型
 typedef enum
 {
@@ -460,13 +491,6 @@ typedef enum
 	PATH_FREE
 }Path_State;
 
-typedef enum
-{
-	AIM_INIT,
-	AIM_END,
-	AIM_ONGOING,
-	AIM_FREE
-}Chassis_aim_State;
 typedef struct
 {
 	float x;
@@ -477,20 +501,20 @@ typedef struct
 //自动路径相关结构体
 typedef struct 
 {
-    ST_VECTOR Point_Start[10];  //每段路径起始点
-	ST_VECTOR Point_Inc[10];	//每段路径位移
-	ST_VECTOR V_Start[10];		//每段路径起始速度
-	ST_VECTOR V_End[10];		//每段路径终止速度
-    float Rotation_Start[10]; 	//每段路径起始角度
-	float Rotation_Inc[10]; 	//每段路径变化角度
-	float W_Start[10];			//每段路径起始角速度
-	float W_End[10];			//每段路径终止角速度
-    PATH_TYPE Path_Type[10];    //每段路径的路线类型
-    float A[10];				//每段路径加速度
-	float A_W[10];				//每段路径角加速度
-    float R[10];				//每段路径半径(直线路程半径为0)
-    float T[10];				//每段路径对应时间
-	float T_W[10];				//每段路径中角度变换对应时间
+    ST_VECTOR Point_Start[20];  //每段路径起始点
+	ST_VECTOR Point_Inc[20];	//每段路径位移
+	ST_VECTOR V_Start[20];		//每段路径起始速度
+	ST_VECTOR V_End[20];		//每段路径终止速度
+    float Rotation_Start[20]; 	//每段路径起始角度
+	float Rotation_Inc[20]; 	//每段路径变化角度
+	float W_Start[20];			//每段路径起始角速度
+	float W_End[20];			//每段路径终止角速度
+    PATH_TYPE Path_Type[20];    //每段路径的路线类型
+    float A[20];				//每段路径加速度
+	float A_W[20];				//每段路径角加速度
+    float R[20];				//每段路径半径(直线路程半径为0)
+    float T[20];				//每段路径对应时间
+	float T_W[20];				//每段路径中角度变换对应时间
     uint8_t num_module;			//路径模块数量
 	uint8_t num_module_w;
 } PATH_PERMUTATION;
@@ -506,32 +530,77 @@ typedef struct
 
 /*底盘解算结构体*/
 
-typedef struct
+//typedef struct
+//{
+//	float receive_vel;//接收到的电机返回速度
+//	float raw_angle;//接收到的电机返回位置
+//		
+//	float pre_angle;
+//	float total_angle;
+//	
+//	float diff;
+//	
+//	
+//	uint8_t state;
+//	
+//}ST_Wheel;
+
+typedef struct 
 {
 	float receive_vel;//接收到的电机返回速度
-	float receive_pos;//接收到的电机返回位置
-		
-	float undeal_vel;
-}ST_Wheel;
+
+    float raw_angle;     // 原始角度传感器值（如 0~360°）
+    float pre_angle;     // 上一次的角度值
+    float diff;          // 单次角度变化量（已处理过零）
+    float total_angle;   // 累计角度（可能超过 ±360°）
+    int   turns;         // 累计圈数（正数为顺时针，负数为逆时针）
+    float current_angle; // 当前等效角度（-180° ≤ current_angle < 180°）
+    float last_current;  // 上一次的等效角度（用于过零检测）
+    int   state;         // 控制状态（如清零标志）
+	
+	float init_angle;	//初始补偿角度
+} ST_Wheel;
+/*---------- 轮子配置 ----------*/
+typedef struct
+{
+    float x;            // 轮子x坐标
+    float y;            // 轮子y坐标
+    float max_ang_speed;// 最大转向角速度
+    float last_angle;   // 上次转向角度
+} WheelConfig;
 
 
 typedef struct
 {
-	//四个轮子PID结构体
-	ST_PID leftup;		//左前轮
-	ST_PID rightup;		//右前轮
-	ST_PID leftdown;	//左后轮
-	ST_PID rightdown;	//右后轮
+	//四个速度轮PID结构体
+	ST_PID leftup_vel;		//左前轮
+	ST_PID rightup_vel;		//右前轮
+	ST_PID leftdown_vel;		//左后轮
+	ST_PID rightdown_vel;	//右后轮
+	
+	ST_CASCADE_PID leftup_turn;
+	ST_CASCADE_PID rightup_turn;
+	ST_CASCADE_PID leftdown_turn;
+	ST_CASCADE_PID rightdown_turn;
+	
 	//四个轮子位置和速度结构体
-	ST_Wheel LU_wheel;  //左前
-	ST_Wheel RU_wheel;	//右前
-	ST_Wheel LD_wheel;	//左后
-	ST_Wheel RD_wheel;	//右后
-		
-//	Pid_State pid_state;	//pid状态
+	ST_Wheel LU_wheel_vel;  	//左前
+	ST_Wheel RU_wheel_vel;	//右前
+	ST_Wheel LD_wheel_vel;	//左后
+	ST_Wheel RD_wheel_vel;	//右后
+	
+	ST_Wheel LU_wheel_turn;  	//左前
+	ST_Wheel RU_wheel_turn;	//右前
+	ST_Wheel LD_wheel_turn;	//左后
+	ST_Wheel RD_wheel_turn;	//右后
+	
+	// 轮子配置
+    WheelConfig leftup_wheel;
+    WheelConfig rightup_wheel;
+    WheelConfig leftdown_wheel;
+    WheelConfig rightdown_wheel;
+	
 	Feed_Forward_State feed_forward_state;//前馈标志位
-	
-	
 	
 }ST_Chassis_Run;
 
@@ -540,9 +609,8 @@ typedef struct
 	float calibration_k;
 	float balance_current;
 	float calibration_current;
-	float calibration_current_for;
-	float calibration_current_back;
 	float forward_current;
+	float cal_current;
 	
 }CALIBRATION_SET;
 
@@ -560,6 +628,8 @@ typedef struct
 	float cur_pos_y;
 	float cur_w;
 	
+	uint8_t is_planning;
+	
 	float joy_Vx;
 	float joy_Vy;
 	float joy_w;
@@ -572,25 +642,21 @@ typedef struct
 
 typedef struct
 {
-	float Vx;
-	float Vy;
-	float w;
-	float flag_key;
-}VISION_DATA_KEY_CONTROL;
-
-typedef struct
-{
 	float pos_x_pre;
 	float pos_y_pre;
+	float pos_w_pre;
 	
 	float pos_x_cur;
 	float pos_y_cur;
+	float pos_w_cur;
 	
 	float v_x_pre;
 	float v_y_pre;
+	float v_w_pre;
 	
 	float v_x_cur;
 	float v_y_cur;
+	float v_w_cur;
 
 }VISION_HANDLE_DATA;
 
@@ -601,16 +667,44 @@ typedef struct
 	fp32 temp_w;
 }Temp_location;//mid360反馈信息暂存
 
-
-typedef enum
+typedef struct
 {
-	DEBUG,
-	PATH,
-	ACTION,
-	PATH_VISION,
-	SHOT_CHALLENGE,
-	DRIBBLE
-}Key_board_Mode;
+  float Beta01;
+  float Beta02;
+  float b0;//=Kt/J
+
+  float Z1;
+  float Z2;
+
+  float h;//积分步长
+  float E;//观测误差 Z1 - Y 
+
+  float U0;
+  float U;
+
+  float fpUMax;
+}ST_LESO_1order;
+
+typedef struct
+{
+  float Beta01;
+  float Beta02;
+  float Beta03;
+  float b0;
+
+  float Z1;
+  float Z2;
+  float Z3;
+
+  float h;//积分步长
+  float E1hat;//观测误差 Z1 - Y 
+  float E2hat;//观测误差 Z2 - Y
+
+  float U0;
+  float U;
+
+  float fpUMax;
+}ST_LESO_2order;
 
 typedef enum
 {
@@ -641,64 +735,11 @@ typedef enum
 
 typedef enum
 {
-	SHOOT_CHALLENGE_INIT,
-	SHOOT_PATH0,
-	SHOOT_PATH1,
-	SHOOT_PATH2,
-	SHOOT_PATH3,
-	SHOOT_PATH4,
-	SHOOT_PATH5,
-	SHOOT_PATH6,
-	SHOOT_PATH7,
-	SHOOT_RELOAD,
-	SHOOT_PATH_FIX,
-	SHOOT_CHALLENGE_END
-}SHOOT_CHALLENGE;
+	HARDWARE_RC,
+	VISION_RC
+}REMOTE_CHOOSE;
 
-
-typedef struct
-{
-	float chassis_yaw;
-	float aim_yaw;
-	float aim_pitch;
-	float aim_pos;
-}ST_AUTO_AIM;
-
-typedef enum
-{
-	NONE_AIM,
-	FIXED_POINT_AIM,
-	AUTO_AIM
-}AIM_MODE;
-
-typedef enum
-{
-	REGULATION_GAME,	//正赛
-	DRIBBLE_GAME,		//运球挑战赛
-	SHOOT_GAME,			//投篮挑战赛
-	DEBUG_GAME,			//调试模式
-	MODE_COUNT   	   // 模式总数（用于循环）
-}WHOLE_GAME_MODE;
-
-
-/*********整车状态枚举**************/
-
-//上层整车总状态
-typedef enum
-{
-	ROBOT_NONE,				//整车待机状态 		0
-	ROBOT_RADAY,			//准备				1
-	ROBOT_RECIEVE,			//接球				2
-//	ROBOT_CATCH,			//捡球
-	ROBOT_TAP,				//拍球				3
-	ROBOT_PLACE,			//放球				4
-	ROBOT_AIM,				//瞄准				5
-	ROBOT_SHOOT,			//发射				6
-//	ROBOT_PASS,				//传球
-	ROBOT_ADJUST,			//调整
-	ROBOT_INIT
-}UP_ROBOT_STATE;
-
+extern REMOTE_CHOOSE remote_choose;
 
 /** -----------------------------
 ================================
@@ -718,26 +759,14 @@ extern uint8_t remote_ctrl_rx_data[50]; // 声明遥控器接收数据数组为外部变量
 extern float degreeA; // 存储随动轮返回编码器数据 a
 extern float degreeB; // 存储随动轮返回编码器数据 b
 
-// can_task.c回调函数里使用
-extern uint16_t dt35_distance[5];
-
-extern uint16_t dt35_x1, dt35_y1;
-extern uint16_t dt35_x2, dt35_y2;
-
-// locate_algorithm.c里使用
-extern bool flag_x_dt35, flag_y_dt35;
-extern float tem_y_dt35, tem_x_dt35,tem_robot_y,tem_robot_x;
-extern int flag_x, flag_y;
 
 // 陀螺仪串口中断接收数据
 extern uint8_t UA1RxMailbox[];
 
 extern GYRO_DATA gyro_data;//新的
+extern GYRO_DATA gyro_rec_data;
 
 extern uint8_t FLAG_NRF;
-
-extern uint8_t shot_spot;
-extern uint8_t aim_spot;
 
 /* 定位 */
 extern float fpPosXOffset; // X方向纠偏量，勿动
@@ -754,6 +783,10 @@ extern bool flag_lock;
 extern bool flag_lock_auto_path;
 extern bool flag_lock_permutation_path;
 extern bool flag_lock_vision;
+extern uint8_t flag_valve_lower;
+
+extern float joy_w;
+extern uint8_t flag_stop;
 
 // 初始位置和调整值
 extern float StartX;
@@ -799,45 +832,44 @@ extern ST_Chassis_Run stChassis_run;
 
 /*行程开关*/
 extern uint16_t travel_switch;
+extern uint8_t switch_states[16];
 
 /*导航*/
 extern ST_PID Pid_x;
 extern ST_PID Pid_y;
 extern ST_PID Pid_w;
 
+extern ST_TD Joy_Vx;
+extern ST_TD Joy_Vy;
+extern ST_TD Joy_w;
+
+extern ST_TD TD_LU_Vel;
+extern ST_TD TD_RU_Vel;
+extern ST_TD TD_LD_Vel;
+extern ST_TD TD_RD_Vel;
+
 extern PATH_PERMUTATION Path_Permuta;
 extern Path_State path_state;
 extern POINT point_end;
-extern Chassis_aim_State chassis_aim_state; 
-/*dt35*/
-extern ST_DT35 dt35_now;
-extern ST_DT35 dt35_save;
-
-extern DT35_HANDLE_DATA dt35_handle_data;
-
 /*视觉*/
 extern VISION_DATA_AUTO vision_data_recieve;
 extern VISION_DATA_AUTO vision_data_auto;
-extern VISION_DATA_KEY_CONTROL vision_data_key_control;
 extern VISION_HANDLE_DATA vision_handle_data;
 extern bool vision_key_control;
-extern Key_board_Mode key_board_mode;
 
-extern ST_AUTO_AIM aim_data_recieve;
-extern ST_AUTO_AIM aim_data_auto;
-//整车状态机标志位
-extern UP_ROBOT_STATE up_robot_state;
-extern AIM_MODE aim_mode;
-
-extern WHOLE_GAME_MODE whole_game_mode;
+extern float aim_distance;
 
 extern uint8_t Dribble_Challenge_flag;
-extern uint8_t Shoot_Challenge_flag;
-
-extern uint8_t vision_remote_data[20];
 
 extern uint8_t UDP_rx_data[100];
 extern uint8_t UDP_tx_data[100];
+
+extern uint8_t vision_remote_data[];
+//can_task.c回调函数里使用
+extern uint16_t dt35_distance[];
+
+extern uint16_t dt35_x1, dt35_y1;
+extern uint16_t dt35_x2, dt35_y2;
 /** -----------------------------
 ================================
   ##### Functions #####
@@ -861,7 +893,7 @@ float LimitMax(float fpValue, float fpMin, float fpMax);
 int Sgn(float y);
 
 fp32 ConvertAngle(fp32 fpAngA);
-
+void Turn_Motor_Angle_Cal(ST_Wheel *p_wheel);
 
 #endif 
 

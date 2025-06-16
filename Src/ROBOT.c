@@ -9,19 +9,6 @@
 float degreeA = 0;
 float degreeB = 0;
 
-/*dt35*/
-//can_task.c回调函数里使用
-uint16_t dt35_distance[5];
-
-uint16_t dt35_x1, dt35_y1;
-uint16_t dt35_x2, dt35_y2;
-
-//location.c里使用
-fp32 tem_y_dt35, tem_x_dt35,tem_robot_y,tem_robot_x;
-
-bool flag_x_dt35, flag_y_dt35;
-int flag_x = 0, flag_y = 0;
-
 /*定位*/
 fp32 fpPosXOffset = 0; // X方向纠偏量，勿动
 fp32 fpPosYOffset = 0; // Y方向纠偏量，勿动
@@ -30,33 +17,43 @@ fp32 fpQOffset = 0;    // 角度Q纠偏量，勿动 调整机器人初始姿态或补偿陀螺仪的系统
 fp32 fpStartX = 0; // 5557.5f;//319 底盘半宽+导轮
 fp32 fpStartY = 0; // 545.0f;//361
 
+//can_task.c回调函数里使用
+uint16_t dt35_distance[5];
+
+uint16_t dt35_x1, dt35_y1;
+uint16_t dt35_x2, dt35_y2;
+
 /*导航*/
 // 执行路径规划的初始化、计算以及路径相关参数的设定。
 // 路径规划完成后，flag_record 被重置为 0
-bool flag_lock = 1;
+bool flag_lock = 0;
 bool flag_lock_auto_path=1;
 bool flag_lock_permutation_path=1;
 bool flag_lock_vision=1;
 uint8_t FLAG_NRF = 0;
 
-//固定点位
-uint8_t shot_spot;
-uint8_t aim_spot;
+float joy_w;
 
+UP_ROBOT_STATE up_robot_state;
+
+uint8_t flag_stop = 0;
+uint8_t flag_flag_init = 0;
+
+uint8_t flag_valve_lower = 0;
+
+Key_board_Mode key_board_mode;
 /**-----------------------------
       ####标志位####
 -----------------------------**/
 /*标志位*/
 
 // 位置更新决策标志位
-// update_pos_mode flag_update_pos_mode= FOLLOWER;
- update_pos_mode flag_update_pos_mode=VISION;
-// update_pos_mode flag_update_pos_mode= DT35;
+ update_pos_mode flag_update_pos_mode= FOLLOWER;
+// update_pos_mode flag_update_pos_mode=VISION;
 
-
-AIM_MODE aim_mode = NONE_AIM;
-
-WHOLE_GAME_MODE whole_game_mode = REGULATION_GAME;//默认正赛
+//遥控器选择
+REMOTE_CHOOSE remote_choose = HARDWARE_RC;//硬件
+//REMOTE_CHOOSE remote_choose = VISION_RC;//视觉
 
 // 系统自检
 ST_SYSTEM_MONITOR my_system_monitor = {0};
@@ -65,6 +62,50 @@ ST_SYSTEM_MONITOR my_system_monitor = {0};
 //// 遥控器处理后的接收数据
 ST_JS_VALUE Js_Value;
 
+//td结构体
+ST_TD TD_LU_Vel= 
+{ 
+	.x1 = 0, 
+	.x2 = 0, 
+	.x = 0, 
+	.r = 20000, 
+	.T = 0.001, 
+	.h = 0.001
+};
+
+//td结构体
+ST_TD TD_RU_Vel= 
+{ 
+	.x1 = 0, 
+	.x2 = 0, 
+	.x = 0, 
+	.r = 20000, 
+	.T = 0.001, 
+	.h = 0.001
+};
+
+//td结构体
+ST_TD TD_LD_Vel= 
+{ 
+	.x1 = 0, 
+	.x2 = 0, 
+	.x = 0, 
+	.r = 20000, 
+	.T = 0.001, 
+	.h = 0.001
+};
+
+//td结构体
+ST_TD TD_RD_Vel= 
+{ 
+	.x1 = 0, 
+	.x2 = 0, 
+	.x = 0, 
+	.r = 20000, 
+	.T = 0.001, 
+	.h = 0.001
+};
+	
 
 /*定位*/
 ST_Nav st_nav =
@@ -74,84 +115,56 @@ ST_Nav st_nav =
 		.pos_pid=
 		{
 			.x = 
-			{
-				.fpKp=0.8f,
+			{				
+				.fpKp=0.4f,
 				.fpKi=0.001f,
 				.fpKd=0.f,
 				
 				.fpUMax=5000.f,
-				.fpUpMax=180.f,
-				.fpUiMax=40.f,
+				.fpUpMax=5000.f,
+				.fpUiMax=1000.f,
 				.fpUdMax=50.f,
 				.fpSumEMax = 2000.f,
-				.fpElimit = 150.f,
+				.fpElimit = 500.f,
 				.fpEforID = 10.f,
 				
-				.fpEMax=1000,
+				.fpEMax=2000,
 				.fpEMin=10.f
 
 			},
 			.y = 
 			{
-				.fpKp=0.8f,
+				.fpKp=0.4f,
 				.fpKi=0.001f,
 				.fpKd=0.f,
 				
 				.fpUMax=5000.f,
-				.fpUpMax=180.f,
-				.fpUiMax=40.f,
+				.fpUpMax=5000.f,
+				.fpUiMax=1000.f,
 				.fpUdMax=50.f,
 				.fpSumEMax = 2000.f,
-				.fpElimit = 150.f,
+				.fpElimit = 500.f,
 				.fpEforID = 10.f,
 				
-				.fpEMax=1000,
+				.fpEMax=2000,
 				.fpEMin=10.f
 			},
 			.w = 
 			{
-//				.fpKp=0.05f,
-//				.fpKi=0.f,
-//				.fpKd=12.f,
-//				
-//				.fpUMax=100.f,
-//				.fpUpMax=0.1f,
-//				.fpUiMax=0.f,
-//				.fpUdMax=0.001f,
-//				.fpSumEMax = 20.f,
-//				.fpEforID = 2.f,
-//				
-//				.fpEMax=50,
-//				.fpEMin=1.5f
-				//运球挑战赛 4.13
-//				.fpKp=0.5f,
-//				.fpKi=0.001f,
-//				.fpKd=0.f,
-//				
-//				.fpUMax=100.f,
-//				.fpUpMax=80.f,
-//				.fpUiMax=1.f,
-//				.fpUdMax=10.f,
-//				.fpSumEMax = 20.f,
-//				.fpEforID = 0.5f,
-//				
-//				.fpEMax=50,
-//				.fpEMin=0.5f
-
-				.fpKp=0.018f,
-				.fpKi=0.001f,
+				.fpKp=0.08f,
+				.fpKi=0.,
 				.fpKd=0.f,
 				
 				.fpUMax=100.f,
 				.fpUpMax=80.f,
-				.fpUiMax=0.02f,
+				.fpUiMax=0.07f,
 				.fpUdMax=10.f,
 				.fpSumEMax = 20.f,
-				.fpElimit = 20.f,
-				.fpEforID = 0.3f,
+				.fpElimit = 30.f,
+				.fpEforID = 0.f,
 				
-				.fpEMax=50,
-				.fpEMin=0.3f
+				.fpEMax=200,
+				.fpEMin=0.f
 
 
 			},
@@ -159,157 +172,348 @@ ST_Nav st_nav =
 	},
 };	
 
+//td结构体
+ST_TD Joy_Vx = 
+{ 
+	.x1 = 0, 
+	.x2 = 0, 
+	.x = 0, 
+	.r = 30000, 
+	.T = 0.001, 
+	.h = 0.001};
+
+ST_TD Joy_Vy = 
+{ 
+	.x1 = 0, 
+	.x2 = 0, 
+	.x = 0, 
+	.r = 30000, 
+	.T = 0.001, 
+	.h = 0.001};
+
+	
+ST_TD Joy_w = 
+{ 
+	.x1 = 0, 
+	.x2 = 0, 
+	.x = 0, 
+	.r = 150, 
+	.T = 0.001, 
+	.h = 0.001};
+
 //整车总结构体
 ST_ROBOT stRobot;
 
 //底盘解算结构体 //底盘轮子不给积分项 （二次积分会导致相应变慢）
 ST_Chassis_Run stChassis_run =
 {
-	.leftup = 
-	{
-		.fpKp=150.f,
-//		.fpKi=0.01f,
-		.fpKi=0.f,
-		.fpKd=0.f,
-		
-		.fpUMax=10000.f,
-		.fpUpMax=5000.f,
-		.fpUiMax=2000.f,
-		.fpUdMax=4000.f,
-		.fpSumEMax = 1000.f,
-		.fpElimit = 20.f,
-		
-		.fpEMax=200.f,
-		.fpEMin=10.f,
-		
-//		.forward_num = 1.07f
-		.forward_num = 1.f
-	},
-	
-	.rightup = 
-	{
-		.fpKp=150.f,
-//		.fpKi=0.01f,
-		.fpKi=0.f,
-		.fpKd=0.f,
-		
-		.fpUMax=10000.f,
-		.fpUpMax=5000.f,
-		.fpUiMax=2000.f,
-		.fpUdMax=4000.f,
-		.fpSumEMax = 1000.f,
-		.fpElimit = 20.f,
-		
-		.fpEMax=200.f,
-		.fpEMin=10.f,
-		
-//		.forward_num = 1.07f
-		.forward_num = 1.f
-	},
-	
-	.leftdown = 
-	{
-		.fpKp=150.f,
-//		.fpKi=0.01f,
-		.fpKi=0.f,
-		.fpKd=0.f,
-		
-		.fpUMax=10000.f,
-		.fpUpMax=5000.f,
-		.fpUiMax=2000.f,
-		.fpUdMax=4000.f,
-		.fpSumEMax = 1000.f,
-		.fpElimit = 20.f,
-		
-		.fpEMax=200.f,
-		.fpEMin=10.f,
-		
-//		.forward_num = 1.07f
-		.forward_num = 1.f
-	},
-	
-	.rightdown = 
+	.leftup_vel = 
 	{
 		.fpKp=100.f,
-//		.fpKi=0.01f,
 		.fpKi=0.f,
 		.fpKd=0.f,
 		
-		.fpUMax=10000.f,
-		.fpUpMax=5000.f,
+		.fpUMax=20000.f,
+		.fpUpMax=8000.f,
+		.fpUiMax=20000.f,
+		.fpUdMax=4000.f,
+		.fpSumEMax = 1000.f,
+		.fpElimit = 20.f,
+		
+		.fpEMax=200.f,
+		.fpEMin=0.f,
+		
+		.forward_num = 1.f
+	},
+	
+	.rightup_vel = 
+	{
+		.fpKp=100.f,
+		.fpKi=0.f,
+		.fpKd=0.f,
+		
+		.fpUMax=20000.f,
+		.fpUpMax=8000.f,
 		.fpUiMax=2000.f,
 		.fpUdMax=4000.f,
 		.fpSumEMax = 1000.f,
 		.fpElimit = 20.f,
 		
 		.fpEMax=200.f,
-		.fpEMin=15.f,
+		.fpEMin=0.f,
 		
-//		.forward_num = 1.07f
 		.forward_num = 1.f
+	},
+	
+	.leftdown_vel = 
+	{
+		.fpKp=80.f,
+		.fpKi=0.f,
+		.fpKd=0.f,
+		
+		.fpUMax=20000.f,
+		.fpUpMax=8000.f,
+		.fpUiMax=2000.f,
+		.fpUdMax=4000.f,
+		.fpSumEMax = 1000.f,
+		.fpElimit = 20.f,
+		
+		.fpEMax=200.f,
+		.fpEMin=0.f,
+		
+		.forward_num = 1.05f
+	},
+	
+	.rightdown_vel = 
+	{
+		.fpKp=120.f,
+		.fpKi=0.f,
+		.fpKd=0.f,
+		
+		.fpUMax=20000.f,
+		.fpUpMax=8000.f,
+		.fpUiMax=2000.f,
+		.fpUdMax=4000.f,
+		.fpSumEMax = 1000.f,
+		.fpElimit = 20.f,
+		
+		.fpEMax=200.f,
+		.fpEMin=0.f,
+		
+		.forward_num = 1.1f
+		
+	},
+	
+	.leftup_turn = 
+	{
+		.outer =
+		{
+			.fpKp=1.5f,
+			.fpKi=0.f,
+			.fpKd=15.f,
+			
+			.fpUMax=1000.f,
+			.fpUpMax=1000.f,
+			.fpUiMax=5.f,
+			.fpUdMax=1000.f,
+			.fpSumEMax = 1000.f,
+			.fpElimit = 200.f,
+			.fpEforID = 10,
+			.fpEMax=900.f,
+			.fpEMin=10.f,
+			
+			.forward_num = 1.f
+		},
+		.inner = 
+		{
+			.fpKp=100.f,
+			.fpKi=0.08f,
+			.fpKd=0.f,
+			
+			.fpUMax=10000.f,
+			.fpUpMax=10000.f,
+			.fpUiMax=6000.f,
+			.fpUdMax=4000.f,
+			.fpElimit = 10000.f,
+			
+			.fpEMax=10000.f,
+			.fpEMin=2.f,
+			.fpEforID = 2,
+			.forward_num = 1.f
+		}	
+		
+		
+	},
+	
+	.rightup_turn = 
+	{
+		.outer =
+		{
+			.fpKp=1.3f,
+			.fpKi=0.f,
+			.fpKd=9.f,
+			
+			.fpUMax=1000.f,
+			.fpUpMax=1000.f,
+			.fpUiMax=1000.f,
+			.fpUdMax=1000.f,
+			.fpSumEMax = 1000.f,
+			.fpElimit = 20.f,
+			.fpEforID = 10,
+			.fpEMax=900.f,
+			.fpEMin=10.f,
+			
+			.forward_num = 1.f
+		},
+		.inner = 
+		{
+			.fpKp=70.f,
+			.fpKi=0.08f,
+			.fpKd=0.f,
+			
+			.fpUMax=10000.f,
+			.fpUpMax=10000.f,
+			.fpUiMax=4000.f,
+			.fpUdMax=4000.f,
+			.fpElimit = 10000.f,
+			
+			.fpEMax=10000.f,
+			.fpEMin=2.f,
+			.fpEforID = 2,
+			.forward_num = 1.f
+		}	
+		
+		
+	},
+	
+	.leftdown_turn = 
+	{
+		.outer =
+		{
+			.fpKp=1.15f,
+			.fpKi=0.f,
+			.fpKd=10.f,
+			
+			.fpUMax=2000.f,
+			.fpUpMax=2000.f,
+			.fpUiMax=1000.f,
+			.fpUdMax=1000.f,
+			.fpSumEMax = 1000.f,
+			.fpElimit = 20.f,
+			
+			.fpEMax=900.f,
+			.fpEMin=10.f,
+			.fpEforID = 10,
+			.forward_num = 1.f
+		},
+		.inner = 
+		{
+			.fpKp=70.f,
+			.fpKi=0.1f,
+			.fpKd=0.f,
+			
+			.fpUMax=10000.f,
+			.fpUpMax=10000.f,
+			.fpUiMax=4000.f,
+			.fpUdMax=4000.f,
+			.fpElimit = 10000.f,
+			
+			.fpEMax=10000.f,
+			.fpEMin=2.f,
+			.fpEforID = 2,
+			.forward_num = 1.f
+		}	
+		
+		
+	},
+	
+	.rightdown_turn =
+	{
+		.outer =
+		{
+			.fpKp=1.1f,
+			.fpKi=0.f,
+			.fpKd=8.f,
+			
+			.fpUMax=2000.f,
+			.fpUpMax=2000.f,
+			.fpUiMax=2000.f,
+			.fpUdMax=2000.f,
+			.fpSumEMax = 1000.f,
+			.fpElimit = 20.f,
+			
+			.fpEMax=900.f,
+			.fpEMin=10.f,
+			.fpEforID = 10,
+			.forward_num = 1.f
+		},
+		.inner = 
+		{
+			.fpKp=100.f,
+			.fpKi=0.08f,
+			.fpKd=0.f,
+			
+			.fpUMax=10000.f,
+			.fpUpMax=10000.f,
+			.fpUiMax=4000.f,
+			.fpUdMax=4000.f,
+			.fpElimit = 10000.f,
+			
+			.fpEMax=10000.f,
+			.fpEMin=2.f,
+			.fpEforID = 2,
+			.forward_num = 1.f
+			
+		}	
+		
+		
+	},
+	.leftup_wheel = 
+	{
+		.x = -327.708f,
+		.y = -327.708f
+	},
+	.rightup_wheel = 
+	{
+		.x = -327.708f,
+		.y = 327.708f
+	},
+	.leftdown_wheel = 
+	{
+		.x = 327.708f,
+		.y = -327.708f
+	},
+	.rightdown_wheel = 
+	{
+		.x = 327.708f,
+		.y = 327.708f
+	},
+	
+	.LU_wheel_turn = 
+	{
+		.init_angle = 1800.0f
+	},
+	.RU_wheel_turn = 
+	{
+		.init_angle = 1350.0f
+	},
+	.LD_wheel_turn = 
+	{
+		.init_angle = 1350.0f
+	},
+	.RD_wheel_turn = 
+	{
+		.init_angle = -1350.0f
 	},
 	
 };
+
 /*抵消轮子自带阻力的前馈电流标定*/
 float calibration_target_vel; //目标速度
-
-//CALIBRATION_SET calibration_LU = 
-//{
-//	.calibration_k = 0.05,
-//	.calibration_current_for = 4000,//车架数据
-//	.calibration_current_back = -4000,
-////	.forward_current = 0,
-//};
-//CALIBRATION_SET calibration_RU =
-//{
-//	.calibration_k = 0.05,
-//	.calibration_current_for = 3000,
-//	.calibration_current_back = -4000,
-////	.forward_current = 0,
-//};
-//CALIBRATION_SET calibration_LD =
-//{
-//	.calibration_k = 0.05,
-//	.calibration_current_for = 3500,
-//	.calibration_current_back = -4500
-////	.forward_current = 0,
-//};
-//CALIBRATION_SET calibration_RD =
-//{
-//	.calibration_k = 0.05,
-//	
-//	.calibration_current_for = 4000,
-//	.calibration_current_back = -3000,
-////	.forward_current = 0,
-//};
 
 CALIBRATION_SET calibration_LU = 
 {
 	.calibration_k = 0.05,
-	.calibration_current_for = 3000,//车架数据
-	.calibration_current_back = -3000,
+	.calibration_current = 3000,//车架数据
 //	.forward_current = 0,
 };
 CALIBRATION_SET calibration_RU =
 {
 	.calibration_k = 0.05,
-	.calibration_current_for = 3000,
-	.calibration_current_back = -3000,
+	.calibration_current = 3000,
 //	.forward_current = 0,
 };
 CALIBRATION_SET calibration_LD =
 {
 	.calibration_k = 0.05,
-	.calibration_current_for = 3000,
-	.calibration_current_back = -3000
+	.calibration_current = 1500,
 //	.forward_current = 0,
 };
 CALIBRATION_SET calibration_RD =
 {
 	.calibration_k = 0.05,
 	
-	.calibration_current_for = 3000,
-	.calibration_current_back = -3000,
+	.calibration_current = 1500,
 //	.forward_current = 0,
 };
 
@@ -325,19 +529,18 @@ ST_FOLLOWER_WHEEL stFollowerWheel =
     .stPos = {0},
 };
 
-GYRO_DATA gyro_data;//陀螺仪接收数据
+GYRO_DATA gyro_rec_data;//陀螺仪接收数据
+GYRO_DATA gyro_data;
 GYRO_HANDLE_DATA gyro_handle_data;
 
-ST_DT35 dt35_now = {0};
-
-DT35_HANDLE_DATA dt35_handle_data;
  
 Path_State path_state;
-Chassis_aim_State chassis_aim_state; 
 POINT point_end={0, 0, 0};
 
 //行程开关
 uint16_t travel_switch;
+uint8_t switch_states[16] = { 0,0,0,0,0,0,0,0,1,1,1,1,0,0,0,0};
+
 
 /*导航*/
 
@@ -347,21 +550,12 @@ uint8_t flag_permutation_path = 1;//组合路径参数初始化标志位
 
 //挑战赛标志位
 uint8_t Dribble_Challenge_flag = 1;
-uint8_t Shoot_Challenge_flag = 1;
 /*视觉*/
 VISION_DATA_AUTO vision_data_recieve;
 VISION_DATA_AUTO vision_data_auto;
-VISION_DATA_KEY_CONTROL vision_data_key_control;
 VISION_HANDLE_DATA vision_handle_data;
-bool vision_key_control = false;
-ST_AUTO_AIM aim_data_recieve;
-ST_AUTO_AIM aim_data_auto;
-Key_board_Mode key_board_mode;
 
 uint8_t vision_remote_data[20];
-
-UP_ROBOT_STATE up_robot_state;
-
 //网口
 uint8_t UDP_rx_data[100];
 uint8_t UDP_tx_data[100];
@@ -504,5 +698,86 @@ int Sgn(float y)
     {
         return 0;
     }
+}
+
+//void Turn_Motor_Angle_Cal(ST_Wheel *p_wheel)
+//{
+//	p_wheel->diff = p_wheel->raw_angle - p_wheel->pre_angle;
+//	if(p_wheel->diff > 180.0f) 
+//	{
+//        p_wheel->diff -= 360.0f; // 逆时针过零
+//    } 
+//	else if(p_wheel->diff < -180.0f) 
+//	{
+//        p_wheel->diff += 360.0f; // 顺时针过零
+//    }
+//	
+//	p_wheel->total_angle += p_wheel->diff;
+//	
+//	if(p_wheel->state == 1)//在这里清零
+//	{
+//		p_wheel->total_angle = 0;
+//		p_wheel->state = 0;
+//	}
+//	
+//	
+//	p_wheel->pre_angle = p_wheel->raw_angle;
+//}
+void Turn_Motor_Angle_Cal(ST_Wheel *p_wheel) 
+{
+    // 1. 计算单次角度变化，处理过零
+    p_wheel->diff = p_wheel->raw_angle - p_wheel->pre_angle;
+    if (p_wheel->diff > 180.0f) 
+	{
+        p_wheel->diff -= 360.0f;  // 逆时针过零修正
+    } 
+	else if (p_wheel->diff < -180.0f) 
+	{
+        p_wheel->diff += 360.0f;  // 顺时针过零修正
+    }
+
+    // 2. 更新累计角度
+    p_wheel->total_angle += p_wheel->diff;
+
+    // 3. 计算当前等效角度（-180° ≤ current_angle < 180°）
+    float total = p_wheel->total_angle;
+    p_wheel->current_angle = fmodf(total, 3600.0f);  // 取模到 [0, 360)
+    if (p_wheel->current_angle >= 1800.0f) 
+	{
+        p_wheel->current_angle -= 3600.0f;  // 映射到 [-180, 180)
+    } 
+	else if (p_wheel->current_angle < -1800.0f) 
+	{
+        p_wheel->current_angle += 3600.0f;  // 处理极端情况
+    }
+
+    // 4. 检测过零并更新圈数
+    float delta = p_wheel->current_angle - p_wheel->last_current;
+    if (delta > 1800.0f) 
+	{
+        // 逆时针过零（如从 -179° → 179°）：实际转过了 2°，但圈数应减 1
+        p_wheel->turns -= 1;
+    } 
+	else if (delta < -1800.0f) 
+	{
+        // 顺时针过零（如从 179° → -179°）：实际转过了 2°，圈数加 1
+        p_wheel->turns += 1;
+    }
+    p_wheel->last_current = p_wheel->current_angle;  // 记录当前角度
+
+    // 5. 处理清零请求
+    if (p_wheel->state == 1) 
+	{
+        p_wheel->total_angle = p_wheel->init_angle;
+//		p_wheel->total_angle =0;
+        p_wheel->turns = 0;
+        p_wheel->current_angle = p_wheel->init_angle;
+//		p_wheel->current_angle = 0;
+        p_wheel->state = 0;
+    }
+
+    // 6. 更新前值
+    p_wheel->pre_angle = p_wheel->raw_angle;
+
 }
 

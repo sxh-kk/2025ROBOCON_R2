@@ -2,7 +2,7 @@
 #include "ROBOT.h"
 #include "math_function.h"
 
-uint8_t test_DT35re_x;
+uint8_t test_DT35re_x;//测试使用
 uint8_t test_DT35re_y;
 /*******************************************************************************************
 函数名称：Robot_location
@@ -12,7 +12,7 @@ uint8_t test_DT35re_y;
         - stRobot：机器人位置数据结构。
         - stFollowerWheel：随动轮数据结构。
         - stGyro：陀螺仪数据结构。
-        - dt35_save 和 dt35_now：DT35 激光测距相关数据。
+        - dt35_now：DT35 激光测距相关数据。
         - temp_mid360：视觉 MID360 雷达相关数据。
         - st_nav：导航状态数据结构。
 输出：	  
@@ -23,12 +23,6 @@ uint8_t test_DT35re_y;
 void Robot_location(void)
 {
 	Follower_Wheel_Location(&stRobot, &stFollowerWheel);//随动轮 时时刻刻
-	DT35_relocation_new(&stRobot, &stFollowerWheel, &dt35_now);//dt35 时时刻刻
-	if(flag_update_pos_mode == DT35)//启用dt35重定位
-	{
-		flag_x_dt35 = 1;
-		flag_y_dt35 = 1;
-	}
 	if(flag_update_pos_mode == VISION)
 	{
 		Mid_360_relocation_new(&stRobot,&vision_data_auto);
@@ -133,98 +127,6 @@ void Follower_Wheel_Location(ST_ROBOT *pstRobot, ST_FOLLOWER_WHEEL *pstFW)
     pstFW->siCoderBPre = pstFW->siCoderBCur;
 }
 
-/*******************************************************************************************
-函数名称：DT35_relocation_new()
-函数功能：由DT35数据得到机器人的坐标和姿态角（单位：mm，0.1°）
-输入：	  1.pstRobot    指向机器人总结构体的指针
-          2.pstFW	    指向随动轮总结构体的指针
-	      3.p_dt35_now  指向当前DT35总结构体的指针
-输出：	  1.每个dt35到墙的距离
-		  2.由dt35解算出的机器人中心位姿，包括坐标和姿态角
-备注：    1.此函数中的运算都是在弧度为单位的情况下进行的
-
-*******************************************************************************************/
-void DT35_relocation_new(ST_ROBOT *pstRobot, ST_FOLLOWER_WHEEL *pstFW, ST_DT35 *p_dt35_now)
-{
-	float fpQ;
-	fpQ = ConvertAngle(pstRobot->stPos.fpPosQ * RADIAN );
-	
-    p_dt35_now->robot_q = pstRobot->stPos.fpPosQ * RADIAN ;//单位rad
-
-    // 利用电压模拟量线性映射计算dt35到墙的距离 
-	p_dt35_now->dt35_x1 = fabs(K_DT35_X1 * p_dt35_now->dt35_voltage_x1 + B_DT35_X1);
-    p_dt35_now->dt35_x2 = fabs(K_DT35_X2 * p_dt35_now->dt35_voltage_x2 + B_DT35_X2);
-    p_dt35_now->dt35_y1 = fabs(K_DT35_Y1 * p_dt35_now->dt35_voltage_y1 + B_DT35_Y1);
-    p_dt35_now->dt35_y2 = fabs(K_DT35_Y2 * p_dt35_now->dt35_voltage_y2 + B_DT35_Y2);
-	
-	//一个方向只装一个DT35无法解算角度
-
-	// dt35所在边的中心到墙面的X或Y方向的距离
-	if(flag_update_pos_mode == VISION)
-	{
-		p_dt35_now->robot_x1_vision = (p_dt35_now->dt35_x2 + DT35_X2) ;//给视觉传数据用的//右
-		p_dt35_now->robot_y1_vision = (p_dt35_now->dt35_y1 + DT35_Y1) ;//前
-	}
-	else
-	{
-		p_dt35_now->robot_x = (p_dt35_now->dt35_x2 + DT35_X2) * cos(p_dt35_now->robot_q) ;//dt35定位自用
-		p_dt35_now->robot_y = (p_dt35_now->dt35_y1 + DT35_Y1) * cos(p_dt35_now->robot_q) ;
-	}
-	
-//	DT35_protection_deal(p_dt35_now);
-
-/******更新随动轮目标位置************/
-		if(flag_x_dt35)//非耦合时可用
-		{
-			if(flag_x < 20)
-			{
-				tem_x_dt35 += ( 457.339691f - p_dt35_now->robot_x);
-				flag_x++;
-			}
-			else
-			{
-				tem_robot_x = tem_x_dt35 / 20;
-				if(fabs(tem_robot_x - stRobot.stPos.fpPosX) < 120)//判断dt35数值和当前坐标值差距
-				{
-					pstFW->stPos.fpPosY = tem_robot_x + (-sinf(FW_rob_Alpha + fpQ) + sinf(FW_rob_Alpha)) * FW_Rob_Len;
-					test_DT35re_x++;
-				}
-				
-				tem_x_dt35 = 0;
-				flag_x = 0; 
-			}
-			if(test_DT35re_x >= 100)//20*100=2000
-			{
-				test_DT35re_x = 0;
-			}	
-		}
-		if(flag_y_dt35)
-		{
-			if(flag_y < 20)
-			{
-				tem_y_dt35 += ( 4795.21533f - p_dt35_now->robot_y);
-				flag_y++;
-			}
-			else
-			{
-				tem_robot_y = tem_y_dt35 / 20;
-				if(fabs(tem_robot_y - stRobot.stPos.fpPosY) < 120)
-				{
-					pstFW->stPos.fpPosX = tem_robot_y - (-sinf(FW_rob_Alpha + fpQ) + sinf(FW_rob_Alpha)) * FW_Rob_Len;
-					test_DT35re_y++;
-				}
-				
-				tem_y_dt35 = 0;
-				flag_y = 0;
-			}
-			if(test_DT35re_y >= 100)//20*100=2000
-			{
-				test_DT35re_y = 0;
-			}
-		}
-		my_system_monitor.rate_cnt[DT35_LOC]++;	
-}
-
 
 /*******************************************************************************************
 函数名称：Mid_360_relocation_new()
@@ -241,7 +143,7 @@ void Mid_360_relocation_new(ST_ROBOT *pstRobot, VISION_DATA_AUTO *p_vision_data)
 	pstRobot->stPos.fpPosQ = p_vision_data->cur_w ;
 //	pstRobot->stPos.fpPosQ = gyro_data.yaw;//陀螺仪角度值 单位°
 	
-	my_system_monitor.rate_cnt[MID360_LOC]++;	
+	my_system_monitor.rate_cnt.MID360_LOC++;	
 }
 
 
@@ -262,52 +164,4 @@ void UpdatePositionFeedback(ST_Nav *p_nav, ST_ROBOT *pstRobot)
     p_nav->auto_path.pos_pid.w.fpFB = pstRobot->stPos.fpPosQ; // 更新姿态角反馈 反馈单位°
 	
 }
-
-
-void DT35_protection_deal(ST_DT35 *p_dt35_now)
-{
-	p_dt35_now->robot_x = ClipFloat(p_dt35_now->dt35_x1,-8000,8000);
-	p_dt35_now->robot_y = ClipFloat(p_dt35_now->robot_y,-8000,8000);
-	
-	dt35_handle_data.robot_x_cur = p_dt35_now->robot_x;
-	dt35_handle_data.robot_y_cur = p_dt35_now->robot_y;
-
-	if(Fabs(dt35_handle_data.robot_x_cur - dt35_handle_data.robot_x_pre) > 200)
-		dt35_handle_data.robot_x_cur = dt35_handle_data.robot_x_pre;
-	if(Fabs(dt35_handle_data.robot_y_cur - dt35_handle_data.robot_y_pre) > 200)
-		dt35_handle_data.robot_y_cur = dt35_handle_data.robot_y_pre;
-	
-	p_dt35_now->robot_x = dt35_handle_data.robot_x_cur;
-	p_dt35_now->robot_y = dt35_handle_data.robot_y_cur;
-	
-	dt35_handle_data.robot_x_pre = dt35_handle_data.robot_x_cur;
-	dt35_handle_data.robot_y_pre = dt35_handle_data.robot_y_cur;
-}
-
-///*处理角度在-180 180跃变*/
-//void init_unwrapper(GYRO_HANDLE_DATA* p_gyro_handle_data, float init_raw) 
-//{
-//    p_gyro_handle_data->yaw_cur = init_raw;
-//    p_gyro_handle_data->yaw_pre = init_raw;
-//}
-
-//void unwrap_angle(GYRO_HANDLE_DATA* p_gyro_handle_data, float new_raw) {
-//    // 计算原始角度差
-//    float delta = new_raw - uw->prev_raw;
-//    
-//    // 检测360°跃变
-//    if (delta > 180) 
-//	{
-//        uw->unwrapped -= 360.0f;
-//    } 
-//	else if (delta < -180) 
-//		{
-//        uw->unwrapped += 360.0f;
-//    }
-//    
-//    // 更新连续角度
-//    uw->unwrapped += (float)delta;
-//    uw->prev_raw = new_raw;
-//}
-
 

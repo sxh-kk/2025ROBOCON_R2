@@ -96,3 +96,102 @@ fp32 Geometric_mean(fp32 a,fp32 b)
 {
 	return sqrt(pow(a, 2) + pow(b, 2));
 }
+
+/*-------------------------------------------------------------------------------------------------
+函数功能：斜坡输入信号
+-------------------------------------------------------------------------------------------------*/
+void ramp_signal(float* p_Output, float DesValue, float Step)
+{
+    uint8_t type = 0;
+
+    if(*p_Output < DesValue)
+            type = 0;
+    else if(*p_Output > DesValue)
+            type = 1;
+
+    if(!type)
+    {
+            if(*p_Output >= DesValue)
+            {
+                    *p_Output = DesValue;
+            }
+            else
+            {
+                    *p_Output += Step;
+                    if(*p_Output >= DesValue) 
+                        *p_Output = DesValue;
+            }
+    }
+    else
+    {
+            if(*p_Output <= DesValue)
+            {
+                    *p_Output = DesValue;
+            }
+            else
+            {
+                    *p_Output -= Step;
+                    if(*p_Output <= DesValue) *p_Output = DesValue;
+            }
+    }
+    *p_Output = (float)*p_Output;
+}
+
+/*-------------------------------------------------------------------------------------------------
+函数功能：将一个字节中的第n位置为1
+-------------------------------------------------------------------------------------------------*/
+void set_bit1(uint8_t *data ,uint8_t n)
+{
+	*data |= (1 << n);
+}
+
+/*-------------------------------------------------------------------------------------------------
+函数功能：将一个字节中的第n位置为0
+-------------------------------------------------------------------------------------------------*/
+void set_bit0(uint8_t *data ,uint8_t n)
+{
+	*data &= ~(1 << n);
+}
+
+/*-------------------------------------------------------------------------------------------------
+函数功能：一二阶LESO算法，通过状态观测器来观测扰动，在输出电流量中补偿掉
+-------------------------------------------------------------------------------------------------*/
+void LESO_Order1(ST_LESO_1order * leso_1order, float y,float U0)
+{
+
+  leso_1order->U0 = U0;
+
+  leso_1order->E = y - leso_1order->Z1;
+	
+	leso_1order->Z1 += leso_1order->h*(leso_1order->b0 * leso_1order->U0+ leso_1order->Z2+leso_1order->Beta01 * leso_1order->E);
+
+	leso_1order->Z2 += leso_1order->h*leso_1order->Beta02 * leso_1order->E;
+	
+	leso_1order->U = leso_1order->U0 - leso_1order->Z2/leso_1order->b0;
+
+	if(leso_1order->U>=leso_1order->fpUMax) leso_1order->U = leso_1order->fpUMax;
+	if(leso_1order->U<=-leso_1order->fpUMax) leso_1order->U = -leso_1order->fpUMax;
+}
+
+void LESO_Order2(ST_LESO_2order * leso_2order, float y,float U0)
+{
+
+  leso_2order->U0 = U0;
+
+  leso_2order->E1hat = y - leso_2order->Z1;
+
+
+  leso_2order->Z3 += leso_2order->h*(leso_2order->Beta03 * (leso_2order->E1hat));
+	
+	leso_2order->U = leso_2order->U0 - 1/leso_2order->b0 * leso_2order->Z3;
+
+	leso_2order->Z2 += leso_2order->h*(leso_2order->Z3+leso_2order->Beta02 * (leso_2order->E1hat) + leso_2order->b0*leso_2order->U);
+	leso_2order->Z1 += leso_2order->h*(leso_2order->Z2+leso_2order->Beta01 * (leso_2order->E1hat));
+
+	if(leso_2order->U>=leso_2order->fpUMax) leso_2order->U = leso_2order->fpUMax;
+	if(leso_2order->U<=-leso_2order->fpUMax) leso_2order->U = -leso_2order->fpUMax;
+	
+}
+
+
+

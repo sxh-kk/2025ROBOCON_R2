@@ -10,7 +10,8 @@ uint8_t nRF24L01_TxBuf[32]={0};
 uint8_t nRF24L01_RxBuf[32]={0};
 const uint8_t TX_ADDRESS[TX_ADR_WIDTH]={0x70,0x43,0x10,0x10,0x01}; //发送地址
 const uint8_t RX_ADDRESS[RX_ADR_WIDTH]={0x70,0x43,0x10,0x10,0x01}; //接收地址
-  
+ uint8_t nrf_renewcnt=0;
+
 /***********************************************************
   * 函数功能: 往串行Flash读取写入一个字节数据并接收一个字节数据
   * 输入参数: byte：待发送数据
@@ -241,7 +242,11 @@ uint8_t NRF24L01_RxPacket(uint8_t *rxbuf)
 			len = 0;// 数据包过长，设定长度为 0
 		}
 		NRF24L01_Write_Reg(FLUSH_RX,0xff);//清除RX FIFO寄存器  
-	}	   
+	}
+	else
+	{
+		nrf_renewcnt++;
+	}
 	NRF24L01_CE_HIGH();//置高 CE 引脚，激活接收模式，准备接收新的数据包
 	return len;//收到数据长度
 }			

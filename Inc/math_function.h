@@ -8,5 +8,10 @@ uint8_t ClipChar(uint8_t ucValue, uint8_t ucMin, uint8_t ucMax);
 fp32 ClipFloat(fp32 fpValue, fp32 fpMin, fp32 fpMax);
 fp32 Fabs(fp32 fpNum);
 fp32 Geometric_mean(fp32 a,fp32 b);
+void ramp_signal(float* p_Output, float DesValue, float Step);
+void set_bit1(uint8_t *data ,uint8_t n);
+void set_bit0(uint8_t *data ,uint8_t n);
+void LESO_Order1(ST_LESO_1order * leso_1order, float y,float U0);
+void LESO_Order2(ST_LESO_2order * leso_2order, float y,float U0);
 
 #endif

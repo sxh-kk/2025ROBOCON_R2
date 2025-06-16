@@ -4,18 +4,19 @@
 #include "ROBOT.h"
 #include "NRF24L01.h"
 #include "spi.h"
+#include "path.h"
 
 
 // 中间位置常量（实际应用中应根据具体情况调整，标定方式：摇杆不动，通过debug  watch看一下摇杆位置值填入下面）
-#define LEFT_JS_X_MID 2285 
-#define LEFT_JS_X_MAX 4095 
-#define LEFT_JS_X_MIN 265 
-#define LEFT_JS_Y_MID 1958 
-#define LEFT_JS_Y_MAX 3880 
-#define LEFT_JS_Y_MIN 100 
-#define RIGHT_JS_MID 2230 
-#define RIGHT_JS_MIN 80
-#define RIGHT_JS_MAX 4075 
+#define LEFT_JS_X_MID 2065 
+#define LEFT_JS_X_MAX 4000 
+#define LEFT_JS_X_MIN 55 
+#define LEFT_JS_Y_MID 2030 
+#define LEFT_JS_Y_MAX 4000 
+#define LEFT_JS_Y_MIN 55
+#define RIGHT_JS_MID 2090 
+#define RIGHT_JS_MIN 100
+#define RIGHT_JS_MAX 4090
 
 //矩阵键盘键值读取 
 #define PRESS_KEY_S1_1 		1
@@ -68,8 +69,6 @@ void CalculateVelocities(const ST_JS_VALUE *jsValue, ST_Nav *p_nav,
                          uint16_t ucGateY, int16_t ssYSpedLimit,
                          uint16_t ucGateW, int16_t ssWSpedLimit);
 void Remote_ctrl_mode(void);
-void Upper_Data_Recieve_Deal(void);
-void Check_Key_Change(void);
 
 
 #endif

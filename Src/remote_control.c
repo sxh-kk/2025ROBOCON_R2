@@ -1,9 +1,10 @@
 #include "remote_control.h"
 #include "ROBOT.h"
-#include "path.h"
-#include "usart_protocol.h"
-#include "action.h"
+#include "pid.h"
 
+uint8_t flag_init_shoot = 0;
+uint8_t flag_init_dribble = 0;
+uint8_t flag_init_regulation = 0;
 /*******************************************************************************************
 函数名称：parseDataPacket
 函数功能：解析来自遥控器的数据包，并将解析后的数据填充到遥控器结构体ST_JS_VALUE中。
@@ -120,14 +121,10 @@ void CalculateVelocities(const ST_JS_VALUE *jsValue, ST_Nav *p_nav,
     LpFilter(&FJx);
     LpFilter(&FJy);
     LpFilter(&FJw);
-
-
-    p_nav->expect_robot_global_velt.fpVx = FJx.out; // 摇杆值X方向从右到左是从0到4096。
-    p_nav->expect_robot_global_velt.fpVy = -FJy.out; // 摇杆值Y方向从上到下是从0到4096。
-	if(st_nav.nav_state != NAV_AIM_MANUAL)
-	{
-		p_nav->expect_robot_global_velt.fpW = FJw.out ; //  右摇杆X控制角速度
-	}
+		
+    p_nav->auto_path.auto_path_vel.fpVx = -FJx.out; // 摇杆值X方向从右到左是从0到4096。
+    p_nav->auto_path.auto_path_vel.fpVy = FJy.out; // 摇杆值Y方向从上到下是从0到4096。
+	p_nav->expect_robot_global_velt.fpW = -FJw.out ; //  右摇杆X控制角速度
 }
 
 /*******************************************************************************************
@@ -143,6 +140,7 @@ void CalculateVelocities(const ST_JS_VALUE *jsValue, ST_Nav *p_nav,
 bool adjust_flag=0;
 void Remote_ctrl_mode(void)
 {
+	my_system_monitor.rate_cnt.REMOTE_CTRL++;
 	switch(Js_Value.usJsKey)
 	{
 		case PRESS_KEY_S1_1:
@@ -158,8 +156,7 @@ void Remote_ctrl_mode(void)
 		
 		break;
 		case PRESS_KEY_S1_4:
-			st_nav.nav_state = NAV_LOCK;
-			flag_lock = 1;
+			st_nav.nav_state = NAV_YAW_LOCK_MANUAL;
 		
 		break;
 		case PRESS_KEY_S1_5:
@@ -170,217 +167,47 @@ void Remote_ctrl_mode(void)
 			st_nav.nav_state = NAV_GLOBAL_MANUAL;
 		
 		break;
+		
 		case PRESS_KEY_S2_1:
-			whole_game_mode = SHOOT_GAME;
-			st_nav.nav_state = NAV_AIM_MANUAL;
+			up_robot_state = ROBOT_TAP;	//拍球
+			flag_valve_lower = 0;
+		
 		break;
-			
+		
 		case PRESS_KEY_S2_2:
-			if(whole_game_mode == SHOOT_GAME) //投篮挑战赛
-			{
-				aim_mode = NONE_AIM;
-				up_robot_state = ROBOT_NONE;
-			}
-		break;
-			
-		case PRESS_KEY_S2_3:
-			if(whole_game_mode == SHOOT_GAME) //投篮挑战赛
-			{
-				if(flag_lay == 0) //归位结束
-				{
-					aim_mode = AUTO_AIM;
-					up_robot_state = ROBOT_AIM;
-				}
-					
-			}
-
-		break;
-			
-		case PRESS_KEY_S2_4:
-			if(whole_game_mode == SHOOT_GAME) //投篮挑战赛
-			{
-				up_robot_state = ROBOT_PLACE;	//开启归位
-			}
-		break;
-			
-		case PRESS_KEY_S2_5:
-			if(whole_game_mode == SHOOT_GAME) //投篮挑战赛
-			{
-				up_robot_state = ROBOT_SHOOT;	//发射	
-			}
-			
-		break;
-		
-		case PRESS_KEY_S2_6:
-
+			if(flag_valve_lower == 0) flag_valve_lower = 1;
 		
 		break;
-			
 		
 		case PRESS_KEY_S3_1:
-			aim_mode = AUTO_AIM;//视觉自瞄 //暂定只转底盘 
-//			if(key_board_mode == SHOT_CHALLENGE)
-//			{
-//				SET_SHOT_SPOT(7);
-//			}	
-			
-//			key_board_mode = SHOT_CHALLENGE;
-		
+			st_nav.nav_state = NAV_VISION;
 			
 		break;
 		
 		case PRESS_KEY_S3_2:
-//			key_board_mode = SHOT_CHALLENGE;
 		
-		break;
-		
-		case PRESS_KEY_S3_3:
-//			key_board_mode = DRIBBLE;
-			
-		break;	
-
-		case PRESS_KEY_S3_4:
-			key_board_mode = DRIBBLE;
 			
 		break;
-			
-		case PRESS_KEY_S3_5:
-			if(key_board_mode==DRIBBLE)
-			{
-				Dribble_Challenge_flag = 0;
-			}
-		break;
-
-		case PRESS_KEY_S3_6:
-			if(key_board_mode==DRIBBLE)
-			{
-				
-				Dribble_Challenge_flag = 1;
-				if(Dribble_Challenge_init == 1)
-				{
-					dribble_step_0= STEP_1;
-					dribble_step_1= STEP_1;
-					dribble_step_2= STEP_1;
-					dribble_step_3= STEP_1;
-					dribble_step_4= STEP_1;
-					dribble_step_5= STEP_1;
-					dribble_step_6= STEP_1;
-					dribble_step_7= STEP_1;
-					Dribble_Challenge = DRIB_PATH0;
-					Dribble_Challenge_init = 0;
-				}
-				
-			}
-
-		break;	
-		
-		case PRESS_KEY_S4_1:
-			key_board_mode=PATH_VISION;
-		
-		break;	
-		
-		case PRESS_KEY_S4_2:
-			if(key_board_mode==PATH_VISION)
-			{
-				st_nav.nav_state = NAV_VISION;
-//				vision_key_control = true;//键盘控制
-				vision_data_auto.choose_path_num = 1;//拍完球 可以进行下一段路径
-			}
-		
-		break;
-			
-		case PRESS_KEY_S4_3:
-			if(flag_update_tx)
-			{
-				aim_mode = FIXED_POINT_AIM;
-				aim_spot = 1;//第一个点
-				up_robot_state = ROBOT_AIM;
- 
-			}
-		break;	
-		
-		case PRESS_KEY_S4_4:
-			if(flag_update_tx)
-			{
-				up_robot_state = ROBOT_SHOOT;
- 
-			}
-		break;
-			
-		case PRESS_KEY_S4_5://初始化
-			if(flag_update_tx)
-			{
-				up_robot_state = ROBOT_INIT;
-			}
-		
-		break;	
 		
 		case PRESS_KEY_S5_1:
-			if(flag_update_tx)
-			{
-				up_robot_state = ROBOT_RADAY;
-			}
-//			txData[1] = 1;
 		
-		break;	
-		
-		case PRESS_KEY_S5_2:
-			if(flag_update_tx)
-			{
-				up_robot_state = ROBOT_RECIEVE;
-			}
-//			flag_update_tx = true;
-//			txData[2] = 1;
-		
-		break;	
-		
-		case PRESS_KEY_S5_3:
-			if(flag_update_tx)
-			{
-				up_robot_state = ROBOT_TAP;
-			}
-//			flag_update_tx = true;
-//			txData[3] = 1;
-		
-		break;	
-		
-		case PRESS_KEY_S5_4:
-			if(flag_update_tx)
-			{
-				up_robot_state = ROBOT_PLACE; 
-			}
-//			flag_update_tx = true;
-//			txData[4] = 1;
-		
+			key_board_mode = PATH;
 		break;
-
+		
 		case PRESS_KEY_S5_5:
 			if(key_board_mode==PATH_VISION)
 			{
 				st_nav.nav_state = NAV_VISION;
-				vision_data_auto.choose_path_num = 6;
-				
+				vision_data_auto.choose_path_num = 6;	
 			}
 			else if(key_board_mode==PATH)
 			{
-				point_end.x = -4800;
-				point_end.y = -300;
+				point_end.x = -5600;
+				point_end.y = -600;
 				SET_NAV_PATH_AUTO(1);
 			}
-			else if(key_board_mode == SHOT_CHALLENGE)
-			{
-				SET_AIM_SPOT(6);
-			}
-			
-//			if(flag_update_tx)
-//			{
-//				up_robot_state = ROBOT_AIM;
-//			}
-//			flag_update_tx = true;
-//			txData[5] = 1;
-		
 		break;
-		
+
 		case PRESS_KEY_S5_6:
 			if(key_board_mode==PATH_VISION)
 			{
@@ -390,21 +217,11 @@ void Remote_ctrl_mode(void)
 			}
 			else if(key_board_mode==PATH)
 			{
-				point_end.x = -2400;
-				point_end.y = -300;
+				point_end.x = -4900;
+				point_end.y = 300;
 				SET_NAV_PATH_AUTO(1);
 			}
-			else if(key_board_mode == SHOT_CHALLENGE)
-			{
-				SET_AIM_SPOT(7);
-			}
-			
-//			if(flag_update_tx)
-//			{
-//				up_robot_state = ROBOT_SHOOT;
-//			}
-//			flag_update_tx = true;
-//			txData[6] = 1;
+
 		
 		break;
 			
@@ -416,13 +233,9 @@ void Remote_ctrl_mode(void)
 			}
 			else if(key_board_mode==PATH)
 			{
-				point_end.x = -1600;
-				point_end.y = 400;
+				point_end.x = -2500;
+				point_end.y = 350;
 				SET_NAV_PATH_AUTO(1);
-			}
-			else if(key_board_mode == SHOT_CHALLENGE)
-			{
-				SET_AIM_SPOT(1);
 			}
 			
 		break;
@@ -436,13 +249,9 @@ void Remote_ctrl_mode(void)
 			}
 			else if(key_board_mode==PATH)
 			{
-				point_end.x = -1700;
-				point_end.y = 2200;
+				point_end.x = -1800;
+				point_end.y = -300;
 				SET_NAV_PATH_AUTO(1);
-			}
-			else if(key_board_mode == SHOT_CHALLENGE)
-			{
-				SET_AIM_SPOT(2);
 			}
 			
 		break;
@@ -455,15 +264,11 @@ void Remote_ctrl_mode(void)
 			}
 			else if(key_board_mode==PATH)
 			{
-				point_end.x = -3600;
-				point_end.y =2200;
+				point_end.x = -1800;
+				point_end.y = -2100;
 				SET_NAV_PATH_AUTO(1);
 			}
-			else if(key_board_mode == SHOT_CHALLENGE)
-			{
-				SET_AIM_SPOT(3);
-			}
-			
+
 		break;
 		
 		case PRESS_KEY_S6_4:
@@ -475,13 +280,9 @@ void Remote_ctrl_mode(void)
 			}
 			else if(key_board_mode==PATH)
 			{
-				point_end.x = -5500;
-				point_end.y = 2200;
+				point_end.x = -3700;
+				point_end.y = -2100;
 				SET_NAV_PATH_AUTO(1);
-			}
-			else if(key_board_mode == SHOT_CHALLENGE)
-			{
-				SET_AIM_SPOT(4);
 			}
 			
 		break;
@@ -495,13 +296,9 @@ void Remote_ctrl_mode(void)
 			}
 			else if(key_board_mode==PATH)
 			{
-				point_end.x = -5500;
-				point_end.y = 400;
+				point_end.x = -5600;
+				point_end.y = -2100;
 				SET_NAV_PATH_AUTO(1);
-			}
-			else if(key_board_mode == SHOT_CHALLENGE)
-			{
-				SET_AIM_SPOT(5);
 			}
 			
 		break;
@@ -509,27 +306,9 @@ void Remote_ctrl_mode(void)
 			
 		default:
 			up_robot_state = ROBOT_NONE;
-//			flag_update_tx = true;
 		
 		break;		
 		
 	}
-	
-//	Check_Key_Change();
-	
-}
-
-uint8_t key_pre;
-uint8_t key_cur;
-void Check_Key_Change(void)
-{
-	key_cur = Js_Value.usJsKey;
-	if(key_cur != key_pre && ( key_cur == PRESS_KEY_S5_1 || key_cur == PRESS_KEY_S5_2 
-		|| key_cur == PRESS_KEY_S5_3 || key_cur == PRESS_KEY_S5_4 || key_cur == PRESS_KEY_S5_5) )
-	{
-		flag_update_tx = true; //更新发送数组
-	}
-	key_pre = key_cur;
 
 }
-

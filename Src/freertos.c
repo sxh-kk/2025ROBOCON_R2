@@ -31,12 +31,13 @@
 #include "system_monitor.h"
 #include "usart_protocol.h"
 #include "remote_control.h"
-#include "chassis.h"
+#include "helm_chassis.h"
 #include "bsp_can.h"
 #include "action.h"
 #include "vision.h"
 #include "gyro.h"
 #include "LWIP_UDP_FreeRTOS.h"
+#include "VOFA.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -69,7 +70,7 @@ const osThreadAttr_t defaultTask_attributes = {
 osThreadId_t Robot_LocationHandle;
 const osThreadAttr_t Robot_Location_attributes = {
   .name = "Robot_Location",
-  .stack_size = 128 * 4,
+  .stack_size = 256 * 4,
   .priority = (osPriority_t) osPriorityLow,
 };
 /* Definitions for Robot_Navigatio */
@@ -90,7 +91,7 @@ const osThreadAttr_t System_Monitor_attributes = {
 osThreadId_t U_L_CommunicateHandle;
 const osThreadAttr_t U_L_Communicate_attributes = {
   .name = "U_L_Communicate",
-  .stack_size = 128 * 4,
+  .stack_size = 256 * 4,
   .priority = (osPriority_t) osPriorityLow,
 };
 /* Definitions for Remote_Control */
@@ -104,21 +105,21 @@ const osThreadAttr_t Remote_Control_attributes = {
 osThreadId_t Motor_ControlHandle;
 const osThreadAttr_t Motor_Control_attributes = {
   .name = "Motor_Control",
-  .stack_size = 128 * 4,
+  .stack_size = 256 * 4,
   .priority = (osPriority_t) osPriorityLow,
 };
 /* Definitions for Air_Operated_Tr */
 osThreadId_t Air_Operated_TrHandle;
 const osThreadAttr_t Air_Operated_Tr_attributes = {
   .name = "Air_Operated_Tr",
-  .stack_size = 128 * 4,
+  .stack_size = 256 * 4,
   .priority = (osPriority_t) osPriorityLow,
 };
 /* Definitions for Data_Analysis */
 osThreadId_t Data_AnalysisHandle;
 const osThreadAttr_t Data_Analysis_attributes = {
   .name = "Data_Analysis",
-  .stack_size = 512 * 4,
+  .stack_size = 1024 * 4,
   .priority = (osPriority_t) osPriorityLow,
 };
 /* Definitions for LWIP */
@@ -289,8 +290,21 @@ void system_monitor(void *argument)
   for(;;)
   {
 	  System_Monitor();//帧率监测
-	  dribble_challenge();
-//	  dribble_challenge_vision();
+	  
+//	  /**********vofa+***********/
+	  vofa_data.ch_data[0] = vision_data_auto.cur_pos_x;
+	  vofa_data.ch_data[1] = vision_data_auto.cur_pos_y;
+	  vofa_data.ch_data[2] = vision_data_auto.cur_w;
+	  vofa_data.ch_data[3] = vision_data_auto.Vx;
+	  vofa_data.ch_data[4] = vision_data_auto.Vy;
+	  vofa_data.ch_data[5] = vision_data_auto.w;
+//	  vofa_data.ch_data[6] = degreeB;
+	  vofa_data.ch_data[7] = vision_data_auto.cur_pos_x;
+	  vofa_data.ch_data[8] = vision_data_auto.cur_pos_y;
+	  vofa_data.ch_data[9] = txData[3];
+	  vofa_data.ch_data[10] = Js_Value.usJsKey;
+	  vofa_data.ch_data[11] = st_nav.auto_path.pos_pid.w.fpU;
+	  VOFA_transmit_data(vofa_data.ch_data , 15);
 	  vTaskDelay(pdMS_TO_TICKS(1));
   }
   /* USER CODE END system_monitor */
@@ -309,9 +323,8 @@ void upper_lower_communication(void *argument)
   /* Infinite loop */
   for(;;)
   {
-      Upper_Lower_Communication(); //上下板通讯
-	  vision_data_transmit();//与视觉串口发送
-      vTaskDelay(pdMS_TO_TICKS(1));
+//      Upper_Lower_Communication(); //上下板通讯
+      vTaskDelay(pdMS_TO_TICKS(2));
   }
   /* USER CODE END upper_lower_communication */
 }
@@ -330,57 +343,34 @@ void remote_control(void *argument)
   /* Infinite loop */
 	  for(;;)
 	  {
-			if(!NRF24L01_Check()&&!FLAG_NRF)
-			{
-				NRF24L01_RX_Mode();
-				FLAG_NRF = 1;
+		  if(remote_choose == HARDWARE_RC)//硬件遥控器
+		  {
+				if(!NRF24L01_Check()&&!FLAG_NRF)
+				{
+					NRF24L01_RX_Mode();
+					FLAG_NRF = 1;
+				}
+				if (FLAG_NRF==1)
+				{
+					nRF24L01_ack_pay.Ack_Channel = 0;
+					nRF24L01_ack_pay.Ack_Status = 3;
+					nRF24L01_ack_pay.Ack_Len = ACK_PLOAD_WIDTH;
+					NRF24L01_RxPacket(nRF24L01_RxBuf);//��������				
+					NRF24L01_Rx_AckPayload(nRF24L01_ack_pay);
+			
+					parseDataPacket(nRF24L01_RxBuf,&Js_Value);
+					
+					Remote_ctrl_mode();
+					if(nrf_renewcnt==6) {NRF24L01_RX_Mode(); nrf_renewcnt=0;}
+					
+				}
 			}
-			if (FLAG_NRF==1)
-			{
-				nRF24L01_ack_pay.Ack_Channel = 0;
-				nRF24L01_ack_pay.Ack_Status = 3;
-				nRF24L01_ack_pay.Ack_Len = ACK_PLOAD_WIDTH;
-				NRF24L01_RxPacket(nRF24L01_RxBuf);//��������				
-				NRF24L01_Rx_AckPayload(nRF24L01_ack_pay);
-		
-				parseDataPacket(nRF24L01_RxBuf,&Js_Value);
-				
-				Remote_ctrl_mode();
-				
-			}
-			
-//			vision_remote_control_DataDeal(vision_remote_data);//视觉遥控器
-			
-			
-			//车身坐标
-//			memcpy(nRF24L01_ack_pay.Ack_Buf,&st_nav.auto_path.pos_pid.x.fpDes,4);		//x坐标
-//			memcpy(&nRF24L01_ack_pay.Ack_Buf[4],&st_nav.auto_path.pos_pid.y.fpDes,4);	//y坐标
-//			memcpy(&nRF24L01_ack_pay.Ack_Buf[8],&st_nav.auto_path.pos_pid.w.fpDes,4);	//角度
-			
-//			float pos_x_temp = -stRobot.stPos.fpPosX;
-//			memcpy(nRF24L01_ack_pay.Ack_Buf,&pos_x_temp,4);		//x坐标
-//			memcpy(&nRF24L01_ack_pay.Ack_Buf[4],&stRobot.stPos.fpPosY,4);	//y坐标
-//			memcpy(&nRF24L01_ack_pay.Ack_Buf[8],&stRobot.stPos.fpPosQ,4);	//角度
-//			
-//			memcpy(&nRF24L01_ack_pay.Ack_Buf[12],&st_nav.auto_path.pos_pid.x.fpDes,4);		//x坐标
-//			memcpy(&nRF24L01_ack_pay.Ack_Buf[16],&st_nav.auto_path.pos_pid.y.fpDes,4);	//y坐标
-////			memcpy(&nRF24L01_ack_pay.Ack_Buf[20],&st_nav.auto_path.pos_pid.w.fpDes,4);	//角度
 
-//			//轮子速度
-//			memcpy(&nRF24L01_ack_pay.Ack_Buf[20],&stChassis_run.leftup.fpFB,4);
-//			memcpy(&nRF24L01_ack_pay.Ack_Buf[24],&stChassis_run.rightup.fpFB,4);
-//			memcpy(&nRF24L01_ack_pay.Ack_Buf[28],&stChassis_run.leftdown.fpFB,4);
-//			memcpy(&nRF24L01_ack_pay.Ack_Buf[32],&stChassis_run.rightdown.fpFB,4);
-			
-//			//上板故障标志位
-//			memcpy(&nRF24L01_ack_pay.Ack_Buf[12],&rxData[3],1);
-//			memcpy(&nRF24L01_ack_pay.Ack_Buf[13],&rxData[4],1);
-//			
-//			//下板故障标志位
-//			memcpy(&nRF24L01_ack_pay.Ack_Buf[14],&system_error,1);
-//			
-//			//上板动作完成标志位
-//			memcpy(&nRF24L01_ack_pay.Ack_Buf[15],&rxData[6],1);		
+			else if(remote_choose == VISION_RC)
+			{
+//				vision_remote_control_DataDeal(vision_remote_data);//视觉遥控器
+		 
+			}
 
 			
 			
@@ -402,22 +392,30 @@ void motor_control(void *argument)
   /* Infinite loop */
   for(;;)
   {
-	  if(st_nav.nav_state == NAV_CALIBRATION)//标定前馈电流
+//	  if(st_nav.nav_state == NAV_CALIBRATION)//标定前馈电流
+//	  {
+//		  CAN_SendCurrent(&hcan1,0x200,calibration_LU.calibration_current ,calibration_RU.calibration_current,0, 0 );  //can发送
+////		  CAN_SendCurrent(&hcan2,0x200,calibration_LD.calibration_current,calibration_RD.calibration_current ,0 ,0);  //can发送
+//	  }
+	  
+	  if(st_nav.nav_state == NAV_OFF)
 	  {
-		  CAN_SendCurrent(&hcan1,0x200,calibration_LU.calibration_current ,calibration_RU.calibration_current ,
-				calibration_RD.calibration_current , calibration_LD.calibration_current );  //can发送
+		CAN_SendCurrent(&hcan1,0x200,stChassis_run.leftup_vel.final_fpU,stChassis_run.rightup_vel.final_fpU,stChassis_run.rightup_turn.inner.final_fpU, stChassis_run.leftup_turn.inner.final_fpU);  //can发送
+		CAN_SendCurrent(&hcan2,0x200,stChassis_run.leftdown_vel.final_fpU,stChassis_run.rightdown_vel.final_fpU,stChassis_run.leftdown_turn.inner.final_fpU, stChassis_run.rightdown_turn.inner.final_fpU);  //can发送
+
 	  }
-	  else if((stChassis_run.feed_forward_state == WITHOUT_FORWARD && st_nav.nav_state != NAV_OFF)
-		  || st_nav.nav_state == NAV_TEST_PID_chassis)//无前馈
+	  else if(st_nav.nav_state == NAV_INIT)
 	  {
-		Pid_Calculation(&stChassis_run);
-		CAN_SendCurrent(&hcan1,0x200,stChassis_run.leftup.fpU,stChassis_run.rightup.fpU,stChassis_run.rightdown.fpU, stChassis_run.leftdown.fpU);  //can发送	  
-	  }
-	  else if(stChassis_run.feed_forward_state == WITH_FORWARD && st_nav.nav_state != NAV_OFF)//有前馈
+		Pid_Calculation(&stChassis_run);//前馈标志位写在这个函数计算里
+		CAN_SendCurrent(&hcan1,0x200,stChassis_run.leftup_vel.final_fpU,stChassis_run.rightup_vel.final_fpU,stChassis_run.rightup_turn.inner.final_fpU, stChassis_run.leftup_turn.inner.final_fpU);  //can发送
+		CAN_SendCurrent(&hcan2,0x200,stChassis_run.leftdown_vel.final_fpU,stChassis_run.rightdown_vel.final_fpU,stChassis_run.leftdown_turn.inner.final_fpU, stChassis_run.rightdown_turn.inner.final_fpU);  //can发送
+
+	  }	
+	  else
 	  {
-		Pid_Calculation(&stChassis_run);
-		CAN_SendCurrent(&hcan1,0x200,stChassis_run.leftup.fpU + calibration_LU.forward_current ,stChassis_run.rightup.fpU + calibration_RU.forward_current ,
-				stChassis_run.rightdown.fpU + calibration_RD.forward_current , stChassis_run.leftdown.fpU + calibration_LD.forward_current);  //can发送
+		Pid_Calculation(&stChassis_run);//前馈标志位写在这个函数计算里
+		CAN_SendCurrent(&hcan1,0x200,stChassis_run.leftup_vel.final_fpU,stChassis_run.rightup_vel.final_fpU,stChassis_run.rightup_turn.inner.final_fpU, stChassis_run.leftup_turn.inner.final_fpU);  //can发送
+		CAN_SendCurrent(&hcan2,0x200,stChassis_run.leftdown_vel.final_fpU,stChassis_run.rightdown_vel.final_fpU,stChassis_run.leftdown_turn.inner.final_fpU, stChassis_run.rightdown_turn.inner.final_fpU);  //can发送
 	  }
 		vTaskDelay(pdMS_TO_TICKS(1));
   }
@@ -438,10 +436,10 @@ void air_operated_transmit(void *argument)
   for(;;)
   {
 	  //行程开关
-	  if( travel_switch == 12288 || travel_switch == 8192 || travel_switch == 4096)
-	  {
-		  recieve_valve = 0;
-	  }
+//	  if( travel_switch == 12288 || travel_switch == 8192 || travel_switch == 4096)
+//	  {
+//		  recieve_valve = 0;
+//	  }
 	  //电磁阀
 	  SendSwitchValue(&switch_value);
 	  
@@ -466,11 +464,13 @@ void data_analysis(void *argument)
 		Upper_Data_Recieve_Deal();//解析上板发送的数据
 		
 		Vision_Data_Deal(&vision_data_auto);
-		Auto_Aim_Deal(&aim_data_auto);
+	  
+		TravelSwitchDataDeal(travel_switch,switch_states);
+	  
+		gyro_deal();
 	  
 		if(flag_update_pos_mode != VISION)//视觉定位 角度采用里程计
 		{/*陀螺仪数据处理*/
-			gyro_deal();
 			gyro_data_deal(&gyro_data);//TODO:收数据会影响帧率
 		}
 		
