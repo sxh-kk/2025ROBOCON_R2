@@ -20,7 +20,7 @@ void VOFA_transmit_data(float *data, uint8_t num)
 	
 	
 	HAL_UART_Transmit_DMA(&huart2,(uint8_t*)&vofa_data,sizeof(VOFA_DATA));//·¢ËÍ
-	
+	my_system_monitor.rate_cnt.VOFA++;
 }
 	
 	

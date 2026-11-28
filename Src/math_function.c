@@ -155,6 +155,13 @@ void set_bit0(uint8_t *data ,uint8_t n)
 
 /*-------------------------------------------------------------------------------------------------
 函数功能：一二阶LESO算法，通过状态观测器来观测扰动，在输出电流量中补偿掉
+参数测量：
+	b0：单位电流产生的角加速度
+		发恒定电流I 计算角加速度a1；不发电流 计算角加速度a2 
+		b0 = （a1+a2）/I
+	Beta01：两倍带宽
+	Beta02：带宽的平方
+	h：控制周期 0.001s
 -------------------------------------------------------------------------------------------------*/
 void LESO_Order1(ST_LESO_1order * leso_1order, float y,float U0)
 {
@@ -193,5 +200,40 @@ void LESO_Order2(ST_LESO_2order * leso_2order, float y,float U0)
 	
 }
 
+/*-------------------------------------------------------------------------------------------------
+ * @brief: 以归一化时间为自变量的五次函数式位置插值函数
+ * @param {float} start_pos
+ * @param {float} end_pos
+ * @param {float} time
+ * @note: 不需要分段，直接算值就完了
+ * @author: HITCRT
+-------------------------------------------------------------------------------------------------*/
+float plan_of_time(float start_pos, float end_pos, float time)
+{
+	float current_pos;
+	float k =0;
+	if(time >= 0.0f && time <= 1.0f) k = 6*time*time*time*time*time -15*time*time*time*time + 10*time*time*time;
+	else if( time > 1.0f ) k = 1;
+	current_pos = start_pos + k*(end_pos - start_pos);
+	return current_pos;
+}
 
-
+// 中位数滤波：对四个轮速去极值后取平均
+float median_filter(float w1, float w2, float w3, float w4) 
+{
+    float speeds[4] = {w1, w2, w3, w4};
+    
+    // 冒泡排序（升序）
+    for(int i = 0; i < 3; i++) {
+        for(int j = 0; j < 3 - i; j++) {
+            if(speeds[j] > speeds[j+1]) {
+                float temp = speeds[j];
+                speeds[j] = speeds[j+1];
+                speeds[j+1] = temp;
+            }
+        }
+    }
+    
+    // 取中间两个值的平均值（去极值）
+    return (speeds[1] + speeds[2]) * 0.5f;
+}

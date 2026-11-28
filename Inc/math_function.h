@@ -13,5 +13,7 @@ void set_bit1(uint8_t *data ,uint8_t n);
 void set_bit0(uint8_t *data ,uint8_t n);
 void LESO_Order1(ST_LESO_1order * leso_1order, float y,float U0);
 void LESO_Order2(ST_LESO_2order * leso_2order, float y,float U0);
+float plan_of_time(float start_pos, float end_pos, float time);
+float median_filter(float w1, float w2, float w3, float w4);
 
 #endif

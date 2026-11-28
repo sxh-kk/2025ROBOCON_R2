@@ -28,6 +28,7 @@
 #include "usart_protocol.h"
 #include "gyro.h"
 #include "vision.h"
+#include "aim_myself.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -289,13 +290,12 @@ void USART1_IRQHandler(void)
 	if (__HAL_UART_GET_FLAG(&huart1, UART_FLAG_IDLE) == 1)
 	{
         __HAL_UART_CLEAR_IDLEFLAG(&huart1);
+		    
 		HAL_UART_DMAStop(&huart1);
-		
-	    HAL_UART_Receive_DMA(&huart1,rxData,30);//接收上板数据     
 
-		HAL_UART_DMAResume(&huart1);
+		HAL_UART_Receive_DMA(&huart1,rxData,30);//接收上板数据 
 		
-		my_system_monitor.rate_cnt.UPPER_TO_LOWER++;
+		HAL_UART_DMAResume(&huart1);
 		
 	}
   /* USER CODE END USART1_IRQn 0 */
@@ -312,26 +312,16 @@ void USART2_IRQHandler(void)
 {
   /* USER CODE BEGIN USART2_IRQn 0 */
 	//视觉串口发送 目前使用网口
-//	if (__HAL_UART_GET_FLAG(&huart2, UART_FLAG_IDLE) == 1)
-//	{
-//        __HAL_UART_CLEAR_IDLEFLAG(&huart2);
-//		HAL_UART_DMAStop(&huart2);
-
-//		HAL_UART_Receive_DMA(&huart2, vision_rec, 29);
-//		
-//		my_system_monitor.rate_cnt[VISION_REC]++;
-	
 	if (__HAL_UART_GET_FLAG(&huart2, UART_FLAG_IDLE) == 1)
 	{
         __HAL_UART_CLEAR_IDLEFLAG(&huart2);
-		HAL_UART_DMAStop(&huart2);
-		HAL_UART_DMAResume(&huart2);
 
+//		HAL_UART_Receive_IT(&huart2, vision_rec, 100);
+		HAL_UART_Receive_IT(&huart2, vision_rec, 38);//低保局 16位 只留自瞄
+		my_system_monitor.rate_cnt.VISION_REC++;
+//		HAL_UART_DMAResume(&huart2);
 		
 	}
-//		HAL_UART_DMAResume(&huart2);
-//		
-//	}
   /* USER CODE END USART2_IRQn 0 */
   HAL_UART_IRQHandler(&huart2);
   /* USER CODE BEGIN USART2_IRQn 1 */
@@ -388,8 +378,13 @@ void TIM6_DAC_IRQHandler(void)
 		
 		if (st_nav.nav_state == NAV_AUTO_PATH || st_nav.nav_state == NAV_PERMUTATION_PATH )//自动路径运行时间
 		{
-		st_nav.auto_path.run_time++;
-		st_nav.auto_path.rotation_time++;
+			st_nav.auto_path.run_time++;
+			st_nav.auto_path.rotation_time++;
+		}
+		
+		if(st_nav.nav_state == NAV_AUTO_SPEED)
+		{
+			time_in_segment ++;
 		}
 		
 	}
@@ -487,7 +482,6 @@ void DMA2_Stream7_IRQHandler(void)
 /**
   * @brief This function handles USART6 global interrupt.
   */
-uint16_t remain;
 void USART6_IRQHandler(void)
 {
   /* USER CODE BEGIN USART6_IRQn 0 */
@@ -497,27 +491,20 @@ void USART6_IRQHandler(void)
   /* USER CODE BEGIN USART6_IRQn 1 */
 	if(__HAL_UART_GET_FLAG(&huart6, UART_FLAG_IDLE))
 	{
-//		__HAL_UART_CLEAR_IDLEFLAG(&huart6);
-//		__HAL_DMA_DISABLE(huart6.hdmarx);
-//	
-//		huart6.Instance->DR; //clear ore flg
-//		huart6.Instance->SR;  
-//		g_uart_rx_cnt = 512 - __HAL_DMA_GET_COUNTER(huart6.hdmarx); //get length of received data 
-//		g_uart_rx_buf[g_uart_rx_cnt]=0; 
-//		
-
-//		__HAL_DMA_CLEAR_FLAG(huart6.hdmarx,DMA_FLAG_TCIF1_5 | DMA_FLAG_HTIF1_5 | DMA_FLAG_TEIF1_5);
-//		__HAL_DMA_SET_COUNTER(huart6.hdmarx, 512); //reset length of rx dma
-
-//		my_system_monitor.rate_cnt.GYRO_REC++;
-//		__HAL_DMA_ENABLE(huart6.hdmarx); 
 		__HAL_UART_CLEAR_IDLEFLAG(&huart6);
-		HAL_UART_DMAStop(&huart6);
-		remain = __HAL_DMA_GET_COUNTER(huart6.hdmarx); 
-		HAL_UART_Receive_DMA(&huart6,g_uart_rx_buf,512);
-		HAL_UART_DMAResume(&huart6);
+		__HAL_DMA_DISABLE(huart6.hdmarx);
+	
+		huart6.Instance->DR; //clear ore flg
+		huart6.Instance->SR;  
+		g_uart_rx_cnt = 512 - __HAL_DMA_GET_COUNTER(huart6.hdmarx); //get length of received data 
+		g_uart_rx_buf[g_uart_rx_cnt]=0; 
 		
 
+		__HAL_DMA_CLEAR_FLAG(huart6.hdmarx,DMA_FLAG_TCIF1_5 | DMA_FLAG_HTIF1_5 | DMA_FLAG_TEIF1_5);
+		__HAL_DMA_SET_COUNTER(huart6.hdmarx, 512); //reset length of rx dma
+
+		my_system_monitor.rate_cnt.GYRO_REC++;
+		__HAL_DMA_ENABLE(huart6.hdmarx); 
 	}
   /* USER CODE END USART6_IRQn 1 */
 }

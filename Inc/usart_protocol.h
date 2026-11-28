@@ -3,6 +3,7 @@
 
 #include "ROBOT.h"
 #include "usart.h"
+#include "vision.h"
 
 extern DMA_HandleTypeDef hdma_usart1_rx;
 extern DMA_HandleTypeDef hdma_usart1_tx;
@@ -15,6 +16,9 @@ extern uint8_t flag_shot; 		//·¢Éä
 extern uint8_t flag_init;
 extern uint8_t flag_homing;
 extern uint8_t flag_takeback;
+extern uint8_t flag_danger;
+extern uint8_t flag_start;
+
 
 extern uint8_t txData[];
 extern uint16_t switch_value;
@@ -33,6 +37,8 @@ void Upper_Lower_Communication(void);
 void updateTxData(void);
 void Upper_Data_Recieve_Deal(void);
 void vision_data_transmit(void);
+uint16_t crc16(uint8_t *data, uint16_t length);
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart);
 #endif
 
 

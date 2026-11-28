@@ -1,91 +1,53 @@
 #include "vision.h"
 #include "math_function.h"
 
-uint8_t vision_rec[31];
+uint8_t vision_rec[100];//串口
+uint8_t vision_tx[100];
 /****定位+规划*****/
 //帧头 坐标 目标位置 目标速度 路径完成标志位 帧尾
 //1 + 3*4 + 2*4 + 2*4 + 1 + 1 = 31
-
+uint8_t flag_chuankou = 1;
+float test[12];
 void Vision_Data_Deal(VISION_DATA_AUTO *p_vision_data)
 {
+
+/***************************************发送**************************************/	
+		memcpy(&vision_data_recieve.cur_pos_x,&vision_rec[1],4);//视觉定位
+		memcpy(&vision_data_recieve.cur_pos_y,&vision_rec[5],4);
+		memcpy(&vision_data_recieve.cur_w,&vision_rec[9],4);
+		
+//		memcpy(&aim_data_recieve.distance,&UDP_rx_data[81],4);
+		
 	//定位
 	p_vision_data->cur_pos_x = 1000*vision_data_recieve.cur_pos_x;
 	p_vision_data->cur_pos_y = 1000*vision_data_recieve.cur_pos_y;
 	p_vision_data->cur_w = RadToDeg(vision_data_recieve.cur_w);
-	//导航
-	p_vision_data->des_pos_x = 1000*vision_data_recieve.des_pos_x;
-	p_vision_data->des_pos_y = 1000*vision_data_recieve.des_pos_y;
-	p_vision_data->Vx = 1000*vision_data_recieve.Vx;
-	p_vision_data->Vy = 1000*vision_data_recieve.Vy;
-	p_vision_data->w = vision_data_recieve.w;
+
 	
-	p_vision_data->des_pos_x = ClipFloat(p_vision_data->des_pos_x,-8000,8000);
-	p_vision_data->des_pos_y = ClipFloat(p_vision_data->des_pos_y,-8000,8000);
-	p_vision_data->Vx = ClipFloat(p_vision_data->Vx,-10000,10000);
-	p_vision_data->Vy = ClipFloat(p_vision_data->Vy,-10000,10000);
-	p_vision_data->w = ClipFloat(p_vision_data->w,-10,10);
-	
-	//手操速度
-	p_vision_data->joy_Vx = -1000*vision_data_recieve.joy_Vx;
-	p_vision_data->joy_Vy = 1000*vision_data_recieve.joy_Vy;
-	p_vision_data->joy_w = vision_data_recieve.joy_w;
-	
-	p_vision_data->joy_Vx =  ClipFloat(p_vision_data->joy_Vx,-3000,3000); //限幅3000
-	p_vision_data->joy_Vy =  ClipFloat(p_vision_data->joy_Vy,-3000,3000); //限幅3000
-	p_vision_data->joy_w =  ClipFloat(p_vision_data->joy_w,-5,5); //限幅
-	
-	vision_handle_data.pos_x_cur = p_vision_data->des_pos_x;
-	vision_handle_data.pos_y_cur = p_vision_data->des_pos_y;
-	vision_handle_data.pos_w_cur = p_vision_data->des_pos_w;
-	
-	vision_handle_data.v_x_cur = p_vision_data->Vx;
-	vision_handle_data.v_y_cur = p_vision_data->Vy;
-	vision_handle_data.v_w_cur = p_vision_data->w;
-	
-	if(Fabs(vision_handle_data.pos_x_cur - vision_handle_data.pos_x_pre) > 5000)
-		vision_handle_data.pos_x_cur = vision_handle_data.pos_x_pre;
-	
-	if(Fabs(vision_handle_data.pos_y_cur - vision_handle_data.pos_y_pre) > 5000)
-		vision_handle_data.pos_y_cur = vision_handle_data.pos_y_pre;
-	
-	if(Fabs(vision_handle_data.pos_w_cur - vision_handle_data.pos_w_pre) > 5000)
-		vision_handle_data.pos_w_cur = vision_handle_data.pos_w_pre;
-	
-	
-	if(Fabs(vision_handle_data.v_x_cur - vision_handle_data.v_x_pre) > 1500)
-		vision_handle_data.v_x_cur = vision_handle_data.v_x_pre;
-	if(Fabs(vision_handle_data.v_y_cur - vision_handle_data.v_y_pre) > 1500)
-		vision_handle_data.v_y_cur = vision_handle_data.v_y_pre;
-	if(Fabs(vision_handle_data.v_w_cur - vision_handle_data.v_w_pre) > 1500)
-		vision_handle_data.v_w_cur = vision_handle_data.v_w_pre;
-	
-	p_vision_data->des_pos_x = vision_handle_data.pos_x_cur;
-	p_vision_data->des_pos_y = vision_handle_data.pos_y_cur;
-	p_vision_data->des_pos_w = vision_handle_data.pos_y_cur;
-	p_vision_data->Vx = vision_handle_data.v_x_cur;
-	p_vision_data->Vy = vision_handle_data.v_y_cur;
-	p_vision_data->w = vision_handle_data.v_w_cur;
-	
-	vision_handle_data.pos_x_pre = vision_handle_data.pos_x_cur;
-	vision_handle_data.pos_y_pre = vision_handle_data.pos_y_cur;
-	vision_handle_data.pos_w_pre = vision_handle_data.pos_w_cur;
-	
-	vision_handle_data.v_x_pre = vision_handle_data.v_x_cur;
-	vision_handle_data.v_y_pre = vision_handle_data.v_y_cur;
-	vision_handle_data.v_w_pre = vision_handle_data.v_w_cur;
-	
-    p_vision_data->flag_vision_path	= vision_data_recieve.flag_vision_path;
-	
-	p_vision_data->is_planning = vision_data_recieve.is_planning;
-//	if(p_vision_data->flag_vision_path == 1)//走完了 路径结束
-//	{
-//		path_state = PATH_END;
-//		
-//	}
-//	else if(p_vision_data->flag_vision_path == 0)//正在走
-//	{
-//		path_state = PATH_ONGOING;
-//	}
+/*************************************接收****************************************/
+//	memcpy(&vision_tx[2],&stFollowerWheel.robot_pos_x,4);//随动轮得到的坐标
+//	memcpy(&vision_tx[6],&stFollowerWheel.robot_pos_y,4);
+//	
+//	memcpy(&vision_tx[26],&stRobot.stVelt_global.fpVx,4);
+//	memcpy(&vision_tx[30],&stRobot.stVelt_global.fpVy,4);
+//	memcpy(&vision_tx[34],&stRobot.stVelt_global.fpW,4);
+//	vision_tx[0] = 0x66;
+//	memcpy(&vision_tx[1],&test[0],4);//随动轮得到的坐标
+//	memcpy(&vision_tx[5],&test[1],4);
+//	memcpy(&vision_tx[9],&test[2],4);//随动轮得到的坐标
+//	memcpy(&vision_tx[13],&test[3],4);
+//	memcpy(&vision_tx[17],&test[4],4);//随动轮得到的坐标
+//	memcpy(&vision_tx[21],&test[5],4);
+//	memcpy(&vision_tx[25],&test[6],4);//随动轮得到的坐标
+//	memcpy(&vision_tx[29],&test[7],4);
+//	memcpy(&vision_tx[33],&test[8],4);//随动轮得到的坐标
+//	memcpy(&vision_tx[37],&test[9],4);
+//	memcpy(&vision_tx[41],&test[10],4);//随动轮得到的坐标
+//	memcpy(&vision_tx[45],&test[11],4);
+//	vision_tx[49] = 0x99;
+
+//	HAL_UART_Transmit_IT(&huart2,vision_tx,50);//发送
+//	my_system_monitor.rate_cnt.TRANSMIT++;
 	
 }
 

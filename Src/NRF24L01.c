@@ -226,7 +226,7 @@ uint8_t NRF24L01_RxPacket(uint8_t *rxbuf)
 {
 	uint8_t len=0;
 	uint8_t sta;	
-	//NRF24L01_CE_LOW();// 禁用接收模式（低电平），准备读取接收数据
+	NRF24L01_CE_LOW();// 禁用接收模式（低电平），准备读取接收数据
 	sta=NRF24L01_Read_Reg(STATUS);  //读取状态寄存器的值    	 
 	NRF24L01_Write_Reg(NRF_WRITE_REG|STATUS,sta); //清除TX_DS或MAX_RT中断标志
 		
@@ -247,7 +247,7 @@ uint8_t NRF24L01_RxPacket(uint8_t *rxbuf)
 	{
 		nrf_renewcnt++;
 	}
-	NRF24L01_CE_HIGH();//置高 CE 引脚，激活接收模式，准备接收新的数据包
+	//NRF24L01_CE_HIGH();//置高 CE 引脚，激活接收模式，准备接收新的数据包
 	return len;//收到数据长度
 }			
 
@@ -262,7 +262,7 @@ uint8_t NRF24L01_RxPacket(uint8_t *rxbuf)
 #if(DYNPD_ACK_DATA) //带数据的ACK功能
 void NRF24L01_Rx_AckPayload(ACK_PAYLOAD ack_pay)
 {
-	NRF24L01_CE_LOW();// 禁用接收模式（低电平），准备读取接收数据
+	//NRF24L01_CE_LOW();// 禁用接收模式（低电平），准备读取接收数据
   // 清除TX FIFO寄存器，准备发送新的 ACK 数据
   NRF24L01_Write_Reg(NRF_WRITE_REG | FLUSH_TX, 0xff); 
 
@@ -285,7 +285,7 @@ void NRF24L01_RX_Mode(void)
   NRF24L01_Write_Reg(NRF_WRITE_REG|CONFIG, 			0x0F);//配置基本工作模式的参数;PWR_UP,EN_CRC,16BIT_CRC 
   NRF24L01_Write_Reg(NRF_WRITE_REG|EN_AA,				0x01);//使能通道0的自动应答    
   NRF24L01_Write_Reg(NRF_WRITE_REG|EN_RXADDR,		0x01);//使能通道0的接收地址  	 
-  NRF24L01_Write_Reg(NRF_WRITE_REG|RF_CH,				90);	//设置RF通信频率		  
+  NRF24L01_Write_Reg(NRF_WRITE_REG|RF_CH,				50);	//设置RF通信频率		  
   NRF24L01_Write_Reg(NRF_WRITE_REG|RF_SETUP,		0x0f);//设置TX发射参数,0db增益,2Mbps,低噪声增益开启
 //	NRF24L01_Write_Reg(NRF_WRITE_REG|FLUSH_TX, 		0xff);	//清除TX FIFO寄存器.发射模式下用
 //	NRF24L01_Write_Reg(NRF_WRITE_REG|FLUSH_RX, 		0xff);	//清除RX FIFO寄存器.接收模式下用,在传输应答信号过程中不应执行此指令

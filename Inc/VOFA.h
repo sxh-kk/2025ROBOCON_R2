@@ -1,7 +1,7 @@
 #include "ROBOT.h"
 #include "usart.h"
 
-#define CH_COUNT 15		//通道数 即发送数据的个数
+#define CH_COUNT 50//通道数 即发送数据的个数
 #pragma pack(push, 1) // 强制1字节对齐
 typedef struct
 {

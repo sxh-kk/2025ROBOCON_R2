@@ -3,17 +3,20 @@
 #include "math_function.h"
 
 float limit_area;
-//PID²ÎÊı³õÊ¼»¯
-void PID_Init(ST_PID *pid, float p, float i, float d, float maxErr, float maxI, float maxO)
-{
-    pid->fpKp = p;
-    pid->fpKi = i;
-    pid->fpKd = d;
-    pid->fpEMax = maxErr;
-    pid->fpUiMax = maxI;
-    pid->fpU = maxO;
-}
+////PID²ÎÊı³õÊ¼»¯
+//void PID_Init(ST_PID *pid, float p, float i, float d, float maxErr, float maxI, float maxO)
+//{
+//    pid->fpKp = p;
+//    pid->fpKi = i;
+//    pid->fpKd = d;
+//    pid->fpEMax = maxErr;
+//		pid->fpEMin = minErr;
+//		pid->fpElimit = 
+//    pid->fpUiMax = maxI;
+//    pid->fpU = maxO;
+//}
 
+//Ö÷¶¯ÂÖ
 void PID_Calc_wheel(ST_PID *pStPID)
 {
 	pStPID->fpPreE = pStPID->fpE;
@@ -54,6 +57,7 @@ void PID_Calc_wheel(ST_PID *pStPID)
 	
 }
 
+//ÄÚÖÃtd
 void PID_Calc_wheel_TD(ST_PID *pStPID , ST_TD *pStTD)
 {
 	pStPID->fpPreE = pStPID->fpE;
@@ -93,6 +97,7 @@ void PID_Calc_wheel_TD(ST_PID *pStPID , ST_TD *pStTD)
     pStPID->fpU = ClipFloat(pStPID->fpU, -pStPID->fpUMax, pStPID->fpUMax);
 	
 }
+
 //×ªÏòµç»úË«»·pid
 void PID_Cascade_Calc_Turn(ST_CASCADE_PID *pSt_Cascade_PID)
 {
@@ -101,6 +106,7 @@ void PID_Cascade_Calc_Turn(ST_CASCADE_PID *pSt_Cascade_PID)
 	PID_Calc_wheel(&pSt_Cascade_PID->inner);
 }
 
+//Î»ÖÃ»·
 void PID_Calc_Pos(ST_PID *pStPID)
 {
 	
@@ -143,7 +149,8 @@ void PID_Calc_Pos(ST_PID *pStPID)
     pStPID->fpU = ClipFloat(pStPID->fpU, -pStPID->fpUMax, pStPID->fpUMax);
 }
 
-float Cal_Turn_Angle_Error(float current, float target) //´¦Àí+ -180Ô¾±ä ¼ÓÉÏ¼õËÙ±È¾ÍÊÇÕı¸º1800Ô¾±ä
+//´¦Àí+ -180Ô¾±ä ¼ÓÉÏ¼õËÙ±È¾ÍÊÇÕı¸º1800Ô¾±ä
+float Cal_Turn_Angle_Error(float current, float target) 
 {
     float error = target - current;
     // ´¦Àí½Ç¶ÈÔ¾±ä£¬È·±£Îó²îÔÚ[-180, 180)·¶Î§ÄÚ
@@ -158,7 +165,8 @@ float Cal_Turn_Angle_Error(float current, float target) //´¦Àí+ -180Ô¾±ä ¼ÓÉÏ¼õË
     return error;
 }
 
-float Cal_Angle_Error(float current, float target) //´¦Àí+ -180Ô¾±ä ¼ÓÉÏ¼õËÙ±È¾ÍÊÇÕı¸º1800Ô¾±ä
+//´¦Àí+ -180Ô¾±ä
+float Cal_Angle_Error(float current, float target) 
 {
     float error = target - current;
     // ´¦Àí½Ç¶ÈÔ¾±ä£¬È·±£Îó²îÔÚ[-180, 180)·¶Î§ÄÚ
@@ -173,6 +181,7 @@ float Cal_Angle_Error(float current, float target) //´¦Àí+ -180Ô¾±ä ¼ÓÉÏ¼õËÙ±È¾Í
     return error;
 }
 
+//Î»ÖÃ»·ÖĞµÄ½Ç¶È»·
 void PID_Calc_Angle(ST_PID *pStPID)
 {
 	
@@ -215,6 +224,7 @@ void PID_Calc_Angle(ST_PID *pStPID)
     pStPID->fpU = ClipFloat(pStPID->fpU, -pStPID->fpUMax, pStPID->fpUMax);
 }
 
+//×ªÏòµç»úµÄ½Ç¶È»·
 void PID_Calc_Turn_Angle(ST_PID *pStPID)
 {
 	
@@ -257,6 +267,48 @@ void PID_Calc_Turn_Angle(ST_PID *pStPID)
     pStPID->fpU = ClipFloat(pStPID->fpU, -pStPID->fpUMax, pStPID->fpUMax);
 }
 
+//×ÔÃé Ö±½Ó½«ÊÓ¾õ·¢ËÍÏà¶Ô½Ç¶ÈÖµµ±×÷Îó²î
+void PID_Calc_ang_aim(ST_PID *pStPID)
+{
+	
+	pStPID->fpPreE = pStPID->fpE;
+	
+    pStPID->fpE = aim_data_auto.chassis_yaw;
+    
+    // Îó²îÏŞ·ù
+    pStPID->fpE = ClipFloat(pStPID->fpE, -pStPID->fpEMax, pStPID->fpEMax);
+	
+    // ¼ÆËãPÏîÊä³ö£¬²¢ÇÒÏŞ·ùÔÚ[-fpUpMax,fpUpMax]Àï
+    pStPID->fpUp = ClipFloat(pStPID->fpKp * pStPID->fpE, -pStPID->fpUpMax, pStPID->fpUpMax);
+
+	//¼ÆËãiÏî
+	if(fabs(pStPID->fpE)< pStPID->fpElimit)//»ı·Ö·ÖÀë
+	{
+		pStPID->fpUi += pStPID->fpKi * pStPID->fpE;
+		pStPID->fpUi = ClipFloat(pStPID->fpUi, -pStPID->fpUiMax, pStPID->fpUiMax);
+	}
+	
+    // ¼ÆËãDÏîÊä³ö
+    pStPID->fpUd = ClipFloat(pStPID->fpKd * (pStPID->fpE - pStPID->fpPreE), -pStPID->fpUdMax, pStPID->fpUdMax);
+    
+	//ËÀÇø£¬Ïû³ıÎ¢Ğ¡¶¶¶¯
+    if (fabs(pStPID->fpE) <= pStPID->fpEMin)
+    {       
+        pStPID->fpUp = 0;
+    }
+	if(fabs(pStPID->fpE)< pStPID->fpEforID)
+	{
+		pStPID->fpUi = 0;
+		pStPID->fpUd = 0;
+		
+	}
+    // ¼ÆËã×ÜÊä³ö
+    pStPID->fpU = pStPID->fpUp + pStPID->fpUi + pStPID->fpUd; 
+    // PIDÔËËã×ÜÏŞ·ù
+    pStPID->fpU = ClipFloat(pStPID->fpU, -pStPID->fpUMax, pStPID->fpUMax);
+	
+}
+
 //tdÎ¢·Ö¸ú×ÙÆ÷
 void CalTD(ST_TD *pStTD)
 {
@@ -292,12 +344,4 @@ void CalTD(ST_TD *pStTD)
     pStTD->x2 += pStTD->T * fhan;
     // ¸üĞÂËÙ¶È
 }
-
-
-
-
-
-
-
-
 

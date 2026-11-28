@@ -57,6 +57,15 @@ void SET_NAV_PATH_AUTO(uint8_t number)  //唯一接口，别的方式开启路径可能会由于ru
 	path_state = PATH_ONGOING;     
 	flag_record = 1;               
 }
+
+void SET_NAV_AUTO_SPEED(void)  //唯一接口，别的方式开启路径可能会由于run_time不清零而出错
+{
+	st_nav.nav_state = NAV_AUTO_SPEED;     
+	time_in_segment = 0; 
+	flag_flag_speed = 1;
+	
+	
+}
 /*************************************************************************************************************************************************
 	路径排列的弊端：
 	1.由于该方法的原理是根据几个给定数据来得出该条直/曲线的整体数据，其中的T是由函数自己算出来的，因此对于一段未知路径，直接套用该函数的话是无法适应于所有情况的
@@ -353,296 +362,296 @@ void CheckPathEnd(ST_Nav *p_nav,PATH_PERMUTATION *Path_Permuta)
 
 }
 
-/*********************************************************************************************************
-函数名称：void Path_Permutation_Set(PATH_PERMUTATION *Path_Permuta,ST_Nav *p_nav)
-函数功能：输入路径参数
-输入:     Path_Permuta 输入生成路径的基本参数
-备注:    
-         ************************************************************************
-         **路径参数要求: 直线匀速    参数: 位置增量(极坐标)                       **
-         **             直线加减速  参数: 终止速度(极),加速度(区分正负)           **
-         **             圆弧        参数: 终止速度(极),半径(为正)                **
-         ************************************************************************
-         
-         Point_Start,V_Start只需付一次初值，如果初值为0可以默认初始化:
-         
+///*********************************************************************************************************
+//函数名称：void Path_Permutation_Set(PATH_PERMUTATION *Path_Permuta,ST_Nav *p_nav)
+//函数功能：输入路径参数
+//输入:     Path_Permuta 输入生成路径的基本参数
+//备注:    
+//         ************************************************************************
+//         **路径参数要求: 直线匀速    参数: 位置增量(极坐标)                       **
+//         **             直线加减速  参数: 终止速度(极),加速度(区分正负)           **
+//         **             圆弧        参数: 终止速度(极),半径(为正)                **
+//         ************************************************************************
+//         
+//         Point_Start,V_Start只需付一次初值，如果初值为0可以默认初始化:
+//         
 
-				 不同路径的参数，共八个路径Num_module，第八个路径为最后减速
-					Point_Start,Point_Inc,V_Start,V_End,Path_Type,A,R,T,num_module,P_Num
-					所有路径均需Point_Start、V_Start和Path_Type，直线匀速要Point_Inc，直线匀加减速要V_End和A，圆弧需要V_End和R
-					路径时间均由Path_Permutation函数算出。
-**********************************************************************************************************/ 
-void Path_Permutation_Set_1(PATH_PERMUTATION *Path_Permuta,ST_Nav *p_nav) //23年路径
-{
-  ST_VECTOR Point_Start[10]; //路程起始坐标
-	ST_VECTOR Point_Inc[10]; //路程变化量
-	ST_VECTOR V_Start[10];   //速度起始点
-	ST_VECTOR V_End[10];     //速度终止点
-	PATH_TYPE Path_Type[10];   //10段路径各自的类型：直线/圆弧/（贝赛尔）（没写）
-	fp32 A[10];//10段各自的加速度
-	fp32 R[10];//10段各自的半径（直线给0）
-	fp32 T[10];//10段各自的时间
-	uint8_t num_module = 8;
-	
-	if(P_Num == 0)  //刚开始跑组合路径
-	{
-		Point_Start[0].fpX = p_nav->auto_path.pos_pid.x.fpFB;//立刻读取反馈作为x,y起始坐标
-		Point_Start[0].fpY = p_nav->auto_path.pos_pid.y.fpFB;
-		Point_Start[0].type = CARTESIAN;
-	}
-	//每一段大路径的首尾速度均为0，路径切换时也不会发生速度突变
-	
-	//1.斜线匀加速
-	//起始、终止速度和加速度（刚开始启动的时候比较特殊需要给一个总初值，之后会自动拿上一次中止当下一次的start）
-	V_Start[0].fpLength = 0.001;
-	V_Start[0].fpThetha = 15;
-	V_Start[0].type = POLAR;
-	
-	V_End[0].fpLength = 2600;//1500;//
-	V_End[0].fpThetha = 15;
-	V_End[0].type = POLAR;
-	Path_Type[0] = LINE;
-	A[0] = 1500;//2000;
-	
-	//2.斜线匀速
-	//极坐标位置增量
-	Point_Inc[1].fpLength = 1600;//2600;//
-  Point_Inc[1].fpThetha = 15;
-	Point_Inc[1].type = POLAR;
-	Path_Type[1] = LINE;
-	A[1] = 0; 
-	//3.圆弧
-	//终止速度和半径
-	V_End[2].fpLength = 2600;//1500;//
-	V_End[2].fpThetha = 90;
-	R[2] = 2500;
-	V_End[2].type = POLAR;
-	Path_Type[2] = CIRCLE;
-	
-	//4.直线匀速
-	Point_Inc[3].fpLength = 1000;//1000;
-  Point_Inc[3].fpThetha = 90;
-	Point_Inc[3].type = POLAR;
-	Path_Type[3] = LINE;
-	A[3] = 0;
-	
-	//5.直线减速
-	V_End[4].fpLength = 1300;
-	V_End[4].fpThetha = 90;
-	V_End[4].type = POLAR;
-	A[4] = -2300;
-	Path_Type[4] = LINE;
-	
-	//6.圆弧
-	V_End[5].fpLength = 1300;
-	V_End[5].fpThetha = 180;
-	R[5] = 1200;
-	V_End[5].type = POLAR;
-	Path_Type[5] = CIRCLE;
-	
-	//7..直线匀速
-	Point_Inc[6].fpLength = 1000;
-  Point_Inc[6].fpThetha = 180;
-	Point_Inc[6].type = POLAR;
-	Path_Type[6] = LINE;
-	A[6] = 0;
-	
-	//8.直线减速
-	V_End[7].fpLength = 0.001;
-	V_End[7].fpThetha = 180;
-	V_End[7].type = POLAR;
-	A[7] = -2000;
-	Path_Type[7] = LINE;
-	//赋好值以后只需要调用初始化函数
-  Path_Permutation(Point_Start,Point_Inc,V_Start,V_End,Path_Type,A,R,T,num_module);
-	
-}
-void Path_Permutation_Set_2(PATH_PERMUTATION *Path_Permuta,ST_Nav *p_nav) //Y方向直线
-{
-  ST_VECTOR Point_Start[10]; //路程起始坐标
-	ST_VECTOR Point_Inc[10]; //路程变化量
-	ST_VECTOR V_Start[10];   //速度起始点
-	ST_VECTOR V_End[10];     //速度终止点
-	PATH_TYPE Path_Type[10];   //10段路径各自的类型：直线/圆弧/（贝赛尔）（没写）
-	fp32 A[10];//10段各自的加速度
-	fp32 R[10];//10段各自的半径（直线给0）
-	fp32 T[10];//10段各自的时间
-	uint8_t num_module = 3;
-	
-	if(P_Num == 0)  //刚开始跑组合路径
-	{
-		Point_Start[0].fpX = p_nav->auto_path.pos_pid.x.fpFB;//立刻读取反馈作为x,y起始坐标
-		Point_Start[0].fpY = p_nav->auto_path.pos_pid.y.fpFB;
-		Point_Start[0].type = CARTESIAN;
-	}
-	
-	//1.直线匀加速
-	//起始、终止速度和加速度（刚开始启动的时候比较特殊需要给一个总初值，之后会自动拿上一次中止当下一次的start）
-	V_Start[0].fpLength = 0.001;
-	V_Start[0].fpThetha = 90;
-	V_Start[0].type = POLAR;
-	
-	V_End[0].fpLength = 1000;//1500;//
-	V_End[0].fpThetha = 90;
-	V_End[0].type = POLAR;
-	Path_Type[0] = LINE;
-	A[0] = 1000;//2000;
-	
-	//2.直线匀速‘
-	//极坐标位置增量
-	Point_Inc[1].fpLength = 1500;//2600;//
-  Point_Inc[1].fpThetha = 90;
-	Point_Inc[1].type = POLAR;
-	Path_Type[1] = LINE;
-	A[1] = 0;
-	
-	//3.直线减速
-	V_End[2].fpLength = 0.001;
-	V_End[2].fpThetha = 90;
-	V_End[2].type = POLAR;
-	A[2] = -1000;
-	Path_Type[2] = LINE;
-	
-	//赋好值以后只需要调用初始化函数
-  Path_Permutation(Point_Start,Point_Inc,V_Start,V_End,Path_Type,A,R,T,num_module);
-	
-}
+//				 不同路径的参数，共八个路径Num_module，第八个路径为最后减速
+//					Point_Start,Point_Inc,V_Start,V_End,Path_Type,A,R,T,num_module,P_Num
+//					所有路径均需Point_Start、V_Start和Path_Type，直线匀速要Point_Inc，直线匀加减速要V_End和A，圆弧需要V_End和R
+//					路径时间均由Path_Permutation函数算出。
+//**********************************************************************************************************/ 
+//void Path_Permutation_Set_1(PATH_PERMUTATION *Path_Permuta,ST_Nav *p_nav) //23年路径
+//{
+//  ST_VECTOR Point_Start[10]; //路程起始坐标
+//	ST_VECTOR Point_Inc[10]; //路程变化量
+//	ST_VECTOR V_Start[10];   //速度起始点
+//	ST_VECTOR V_End[10];     //速度终止点
+//	PATH_TYPE Path_Type[10];   //10段路径各自的类型：直线/圆弧/（贝赛尔）（没写）
+//	fp32 A[10];//10段各自的加速度
+//	fp32 R[10];//10段各自的半径（直线给0）
+//	fp32 T[10];//10段各自的时间
+//	uint8_t num_module = 8;
+//	
+//	if(P_Num == 0)  //刚开始跑组合路径
+//	{
+//		Point_Start[0].fpX = p_nav->auto_path.pos_pid.x.fpFB;//立刻读取反馈作为x,y起始坐标
+//		Point_Start[0].fpY = p_nav->auto_path.pos_pid.y.fpFB;
+//		Point_Start[0].type = CARTESIAN;
+//	}
+//	//每一段大路径的首尾速度均为0，路径切换时也不会发生速度突变
+//	
+//	//1.斜线匀加速
+//	//起始、终止速度和加速度（刚开始启动的时候比较特殊需要给一个总初值，之后会自动拿上一次中止当下一次的start）
+//	V_Start[0].fpLength = 0.001;
+//	V_Start[0].fpThetha = 15;
+//	V_Start[0].type = POLAR;
+//	
+//	V_End[0].fpLength = 2600;//1500;//
+//	V_End[0].fpThetha = 15;
+//	V_End[0].type = POLAR;
+//	Path_Type[0] = LINE;
+//	A[0] = 1500;//2000;
+//	
+//	//2.斜线匀速
+//	//极坐标位置增量
+//	Point_Inc[1].fpLength = 1600;//2600;//
+//  Point_Inc[1].fpThetha = 15;
+//	Point_Inc[1].type = POLAR;
+//	Path_Type[1] = LINE;
+//	A[1] = 0; 
+//	//3.圆弧
+//	//终止速度和半径
+//	V_End[2].fpLength = 2600;//1500;//
+//	V_End[2].fpThetha = 90;
+//	R[2] = 2500;
+//	V_End[2].type = POLAR;
+//	Path_Type[2] = CIRCLE;
+//	
+//	//4.直线匀速
+//	Point_Inc[3].fpLength = 1000;//1000;
+//  Point_Inc[3].fpThetha = 90;
+//	Point_Inc[3].type = POLAR;
+//	Path_Type[3] = LINE;
+//	A[3] = 0;
+//	
+//	//5.直线减速
+//	V_End[4].fpLength = 1300;
+//	V_End[4].fpThetha = 90;
+//	V_End[4].type = POLAR;
+//	A[4] = -2300;
+//	Path_Type[4] = LINE;
+//	
+//	//6.圆弧
+//	V_End[5].fpLength = 1300;
+//	V_End[5].fpThetha = 180;
+//	R[5] = 1200;
+//	V_End[5].type = POLAR;
+//	Path_Type[5] = CIRCLE;
+//	
+//	//7..直线匀速
+//	Point_Inc[6].fpLength = 1000;
+//  Point_Inc[6].fpThetha = 180;
+//	Point_Inc[6].type = POLAR;
+//	Path_Type[6] = LINE;
+//	A[6] = 0;
+//	
+//	//8.直线减速
+//	V_End[7].fpLength = 0.001;
+//	V_End[7].fpThetha = 180;
+//	V_End[7].type = POLAR;
+//	A[7] = -2000;
+//	Path_Type[7] = LINE;
+//	//赋好值以后只需要调用初始化函数
+//  Path_Permutation(Point_Start,Point_Inc,V_Start,V_End,Path_Type,A,R,T,num_module);
+//	
+//}
+//void Path_Permutation_Set_2(PATH_PERMUTATION *Path_Permuta,ST_Nav *p_nav) //Y方向直线
+//{
+//  ST_VECTOR Point_Start[10]; //路程起始坐标
+//	ST_VECTOR Point_Inc[10]; //路程变化量
+//	ST_VECTOR V_Start[10];   //速度起始点
+//	ST_VECTOR V_End[10];     //速度终止点
+//	PATH_TYPE Path_Type[10];   //10段路径各自的类型：直线/圆弧/（贝赛尔）（没写）
+//	fp32 A[10];//10段各自的加速度
+//	fp32 R[10];//10段各自的半径（直线给0）
+//	fp32 T[10];//10段各自的时间
+//	uint8_t num_module = 3;
+//	
+//	if(P_Num == 0)  //刚开始跑组合路径
+//	{
+//		Point_Start[0].fpX = p_nav->auto_path.pos_pid.x.fpFB;//立刻读取反馈作为x,y起始坐标
+//		Point_Start[0].fpY = p_nav->auto_path.pos_pid.y.fpFB;
+//		Point_Start[0].type = CARTESIAN;
+//	}
+//	
+//	//1.直线匀加速
+//	//起始、终止速度和加速度（刚开始启动的时候比较特殊需要给一个总初值，之后会自动拿上一次中止当下一次的start）
+//	V_Start[0].fpLength = 0.001;
+//	V_Start[0].fpThetha = 90;
+//	V_Start[0].type = POLAR;
+//	
+//	V_End[0].fpLength = 1000;//1500;//
+//	V_End[0].fpThetha = 90;
+//	V_End[0].type = POLAR;
+//	Path_Type[0] = LINE;
+//	A[0] = 1000;//2000;
+//	
+//	//2.直线匀速‘
+//	//极坐标位置增量
+//	Point_Inc[1].fpLength = 1500;//2600;//
+//  Point_Inc[1].fpThetha = 90;
+//	Point_Inc[1].type = POLAR;
+//	Path_Type[1] = LINE;
+//	A[1] = 0;
+//	
+//	//3.直线减速
+//	V_End[2].fpLength = 0.001;
+//	V_End[2].fpThetha = 90;
+//	V_End[2].type = POLAR;
+//	A[2] = -1000;
+//	Path_Type[2] = LINE;
+//	
+//	//赋好值以后只需要调用初始化函数
+//  Path_Permutation(Point_Start,Point_Inc,V_Start,V_End,Path_Type,A,R,T,num_module);
+//	
+//}
 
-//运球赛
-void Path_Permutation_Set_Dribble(PATH_PERMUTATION *Path_Permuta,ST_Nav *p_nav)
-{
-    ST_VECTOR Point_Start[20]; //路程起始坐标
-    ST_VECTOR Point_Inc[20]; //路程变化量
-    ST_VECTOR V_Start[20];   //速度起始点
-    ST_VECTOR V_End[20];     //速度终止点
-    PATH_TYPE Path_Type[20];   //10段路径各自的类型：直线/圆弧/
-    float A[20] = {0};
-    float R[20] = {0}; // 初始化半径数组
-    float T[20] = {0}; // 初始化时间数组
-    uint8_t num_module = 16;
-//    static uint8_t P_Num = 0;
-    
-    if (P_Num == 0) 
-    {
-        Point_Start[0].fpX = p_nav->auto_path.pos_pid.x.fpFB;//立刻读取反馈作为x,y起始坐标
-        Point_Start[0].fpY = p_nav->auto_path.pos_pid.y.fpFB;
+////运球赛
+//void Path_Permutation_Set_Dribble(PATH_PERMUTATION *Path_Permuta,ST_Nav *p_nav)
+//{
+//    ST_VECTOR Point_Start[20]; //路程起始坐标
+//    ST_VECTOR Point_Inc[20]; //路程变化量
+//    ST_VECTOR V_Start[20];   //速度起始点
+//    ST_VECTOR V_End[20];     //速度终止点
+//    PATH_TYPE Path_Type[20];   //10段路径各自的类型：直线/圆弧/
+//    float A[20] = {0};
+//    float R[20] = {0}; // 初始化半径数组
+//    float T[20] = {0}; // 初始化时间数组
+//    uint8_t num_module = 16;
+////    static uint8_t P_Num = 0;
+//    
+//    if (P_Num == 0) 
+//    {
+//        Point_Start[0].fpX = p_nav->auto_path.pos_pid.x.fpFB;//立刻读取反馈作为x,y起始坐标
+//        Point_Start[0].fpY = p_nav->auto_path.pos_pid.y.fpFB;
 
-//        Path_Permuta->Rotation_Start[0] = p_nav->auto_path.pos_pid.w.fpFB;//读取反馈作为角度起始值
-    }
-    
-    // 设置路径参数
-    // 1. 到起始点(-2500,350)  速度到达1m/s
-    V_Start[0].fpLength = 0.001;
-    V_Start[0].fpThetha = 0;
-    V_Start[0].type = POLAR;
-    V_End[0].fpLength = 500;
-    V_End[0].fpThetha = 0;
-    V_End[0].type = POLAR;
-    Path_Type[0] = LINE;
-    A[0] = 2000;
-    
-    Point_Inc[1].fpLength = 1300;
-    Point_Inc[1].fpThetha = 0;
-    Point_Inc[1].type = POLAR;
-    Path_Type[1] = LINE;
-    
-    //2.圆弧
-    //终止速度和半径
-    V_End[2].fpLength = 500;//1500;//
-    V_End[2].fpThetha = -135;
-    R[2] = 50;
-    V_End[2].type = POLAR;
-    Path_Type[2] = CIRCLE;
+////        Path_Permuta->Rotation_Start[0] = p_nav->auto_path.pos_pid.w.fpFB;//读取反馈作为角度起始值
+//    }
+//    
+//    // 设置路径参数
+//    // 1. 到起始点(-2500,350)  速度到达1m/s
+//    V_Start[0].fpLength = 0.001;
+//    V_Start[0].fpThetha = 0;
+//    V_Start[0].type = POLAR;
+//    V_End[0].fpLength = 500;
+//    V_End[0].fpThetha = 0;
+//    V_End[0].type = POLAR;
+//    Path_Type[0] = LINE;
+//    A[0] = 2000;
+//    
+//    Point_Inc[1].fpLength = 1300;
+//    Point_Inc[1].fpThetha = 0;
+//    Point_Inc[1].type = POLAR;
+//    Path_Type[1] = LINE;
+//    
+//    //2.圆弧
+//    //终止速度和半径
+//    V_End[2].fpLength = 500;//1500;//
+//    V_End[2].fpThetha = -135;
+//    R[2] = 50;
+//    V_End[2].type = POLAR;
+//    Path_Type[2] = CIRCLE;
 
-    // 3. 第二个点(-1800,-300) 700*1.414
-    Point_Inc[3].fpLength = 1000;
-    Point_Inc[3].fpThetha = -135;
-    Point_Inc[3].type = POLAR;
-    Path_Type[3] = LINE;
+//    // 3. 第二个点(-1800,-300) 700*1.414
+//    Point_Inc[3].fpLength = 1000;
+//    Point_Inc[3].fpThetha = -135;
+//    Point_Inc[3].type = POLAR;
+//    Path_Type[3] = LINE;
 
-    //3.圆弧
-    //终止速度和半径
-    V_End[4].fpLength = 500;//1500;//
-    V_End[4].fpThetha = -90;
-    R[4] = 50;
-    V_End[4].type = POLAR;
-    Path_Type[4] = CIRCLE;
+//    //3.圆弧
+//    //终止速度和半径
+//    V_End[4].fpLength = 500;//1500;//
+//    V_End[4].fpThetha = -90;
+//    R[4] = 50;
+//    V_End[4].type = POLAR;
+//    Path_Type[4] = CIRCLE;
 
-    // 4. 第三个点(-1800,-2100)
-    Point_Inc[5].fpLength = 1400;
-    Point_Inc[5].fpThetha = -90;
-    Point_Inc[5].type = POLAR;
-    Path_Type[5] = LINE;
-    
-    //终止速度和半径
-    V_End[6].fpLength = 500;//1500;//
-    V_End[6].fpThetha = 0;
-    R[6] = 200;
-    V_End[6].type = POLAR;
-    Path_Type[6] = CIRCLE;
+//    // 4. 第三个点(-1800,-2100)
+//    Point_Inc[5].fpLength = 1400;
+//    Point_Inc[5].fpThetha = -90;
+//    Point_Inc[5].type = POLAR;
+//    Path_Type[5] = LINE;
+//    
+//    //终止速度和半径
+//    V_End[6].fpLength = 500;//1500;//
+//    V_End[6].fpThetha = 0;
+//    R[6] = 200;
+//    V_End[6].type = POLAR;
+//    Path_Type[6] = CIRCLE;
 
-    
-    // 4. 第四个点(-3700,-2100)
-    Point_Inc[7].fpLength = 2000;
-    Point_Inc[7].fpThetha = 0;
-    Point_Inc[7].type = POLAR;
-    Path_Type[7] = LINE;
+//    
+//    // 4. 第四个点(-3700,-2100)
+//    Point_Inc[7].fpLength = 2000;
+//    Point_Inc[7].fpThetha = 0;
+//    Point_Inc[7].type = POLAR;
+//    Path_Type[7] = LINE;
 
-    // 5. 第五个点(-5600,-2100)
-    Point_Inc[8].fpLength = 2000;
-    Point_Inc[8].fpThetha = 0;
-    Point_Inc[8].type = POLAR;
-    Path_Type[8] = LINE;
-    
-    //终止速度和半径
-    V_End[9].fpLength = 500;//1500;//
-    V_End[9].fpThetha = 90;
-    R[9] = 50;
-    V_End[9].type = POLAR;
-    Path_Type[9] = CIRCLE;
+//    // 5. 第五个点(-5600,-2100)
+//    Point_Inc[8].fpLength = 2000;
+//    Point_Inc[8].fpThetha = 0;
+//    Point_Inc[8].type = POLAR;
+//    Path_Type[8] = LINE;
+//    
+//    //终止速度和半径
+//    V_End[9].fpLength = 500;//1500;//
+//    V_End[9].fpThetha = 90;
+//    R[9] = 50;
+//    V_End[9].type = POLAR;
+//    Path_Type[9] = CIRCLE;
 
-    
-    // 6. 第六个点(-5600,-600)
-    Point_Inc[10].fpLength = 1700;
-    Point_Inc[10].fpThetha = 90;
-    Point_Inc[10].type = POLAR;
-    Path_Type[10] = LINE;
+//    
+//    // 6. 第六个点(-5600,-600)
+//    Point_Inc[10].fpLength = 1700;
+//    Point_Inc[10].fpThetha = 90;
+//    Point_Inc[10].type = POLAR;
+//    Path_Type[10] = LINE;
 
-    //终止速度和半径
-    V_End[11].fpLength = 500;//1500;//
-    V_End[11].fpThetha = 135;
-    R[11] = 50;
-    V_End[11].type = POLAR;
-    Path_Type[11] = CIRCLE;
-    
-    // 7. 第七个点(-4900,300)
-    Point_Inc[12].fpLength = 1000;
-    Point_Inc[12].fpThetha = 135;
-    Point_Inc[12].type = POLAR;
-    Path_Type[12] = LINE;
-    
-    V_End[13].fpLength = 500;//1500;//
-    V_End[13].fpThetha = 180;
-    R[13] = 50;
-    V_End[13].type = POLAR;
-    Path_Type[13] = CIRCLE;
-    
-    // 8. 第八个点 回起点(-2500,350)
-    Point_Inc[14].fpLength = 2400;
-    Point_Inc[14].fpThetha = 180;
-    Point_Inc[14].type = POLAR;
-    Path_Type[14] = LINE;
-    
-    // 9. 停下来
-    V_End[15].fpLength = 0.001;
-    V_End[15].fpThetha = 180;
-    V_End[15].type = POLAR;
-    Path_Type[15] = LINE;
-    A[15] = -2000;
+//    //终止速度和半径
+//    V_End[11].fpLength = 500;//1500;//
+//    V_End[11].fpThetha = 135;
+//    R[11] = 50;
+//    V_End[11].type = POLAR;
+//    Path_Type[11] = CIRCLE;
+//    
+//    // 7. 第七个点(-4900,300)
+//    Point_Inc[12].fpLength = 1000;
+//    Point_Inc[12].fpThetha = 135;
+//    Point_Inc[12].type = POLAR;
+//    Path_Type[12] = LINE;
+//    
+//    V_End[13].fpLength = 500;//1500;//
+//    V_End[13].fpThetha = 180;
+//    R[13] = 50;
+//    V_End[13].type = POLAR;
+//    Path_Type[13] = CIRCLE;
+//    
+//    // 8. 第八个点 回起点(-2500,350)
+//    Point_Inc[14].fpLength = 2400;
+//    Point_Inc[14].fpThetha = 180;
+//    Point_Inc[14].type = POLAR;
+//    Path_Type[14] = LINE;
+//    
+//    // 9. 停下来
+//    V_End[15].fpLength = 0.001;
+//    V_End[15].fpThetha = 180;
+//    V_End[15].type = POLAR;
+//    Path_Type[15] = LINE;
+//    A[15] = -2000;
 
-    // 调用初始化函数
-    Path_Permutation(Point_Start,Point_Inc,V_Start,V_End,Path_Type,A,R,T,num_module);
-}
+//    // 调用初始化函数
+//    Path_Permutation(Point_Start,Point_Inc,V_Start,V_End,Path_Type,A,R,T,num_module);
+//}
 
 
 /*********************************************************************************************************
@@ -659,10 +668,10 @@ void path_permutation_choose(ST_Nav *p_nav)
 		// none
 		 break;
 		case 1:
-			Path_Permutation_Set_Dribble(&Path_Permuta,p_nav);
+//			Path_Permutation_Set_Dribble(&Path_Permuta,p_nav);
 			break;
 		case 2:
-			Path_Permutation_Set_1(&Path_Permuta,p_nav);
+//			Path_Permutation_Set_1(&Path_Permuta,p_nav);
 			break;
 		case 3:
 
@@ -676,7 +685,7 @@ void path_permutation_choose(ST_Nav *p_nav)
 static void Path_Calibration(ST_Nav *p_nav,ST_Chassis_Run *pstChassis_run)//一段任意方向，任意大小的直线，同时改变朝向，用于执行动作前的校准
 {
 //  static fp32 DELTA_X, DELTA_Y;
-	static fp32 Vmax,Amax,W;
+	static fp32 Vmax,Amax;
 	static fp32 alpha;
   if (flag_record) //初始化加速度，运动时间，位移etc
 	{
@@ -703,8 +712,8 @@ static void Path_Calibration(ST_Nav *p_nav,ST_Chassis_Run *pstChassis_run)//一段
 			}
 		}
 		
-		Vmax = 1800;
-		Amax = 1000;
+		Vmax = 4000;
+		Amax = 2800;
 		
 		alpha = atan2f(DELTA_Y, DELTA_X);
 		if(Geometric_mean(DELTA_X, DELTA_Y)-pow(Vmax,2)/Amax > 0)
@@ -719,7 +728,7 @@ static void Path_Calibration(ST_Nav *p_nav,ST_Chassis_Run *pstChassis_run)//一段
 		  t2 = 0;
 		  t3 = t1;
 		}
-		W = DELTA_Q / (0.8f * (t1 + t2 + t3));
+//		W = DELTA_Q / (0.8f * (t1 + t2 + t3));
 		
 		flag_record = 0;
 	}
@@ -749,13 +758,7 @@ static void Path_Calibration(ST_Nav *p_nav,ST_Chassis_Run *pstChassis_run)//一段
 		p_nav->auto_path.auto_path_vel.fpVx = Vmax*cos(alpha);
  		p_nav->auto_path.auto_path_vel.fpVy = Vmax*sin(alpha);
 	}
-//	else if (t_run < t1 + t2 + t3 - time_delay)
-//	{
-//	  p_nav->auto_path.pos_pid.x.fpDes = StartX + DELTA_X - Amax*cos(alpha)*pow(t1 + t2 + t3 - t_run,2)/2.f;
-//		p_nav->auto_path.pos_pid.y.fpDes = StartY + DELTA_Y - Amax*sin(alpha)*pow(t1 + t2 + t3 - t_run,2)/2.f;
-//		p_nav->auto_path.auto_path_vel.fpVx = Amax*cos(alpha)*(t1 + t2 + t3 - t_run);
-// 		p_nav->auto_path.auto_path_vel.fpVy = Amax*sin(alpha)*(t1 + t2 + t3 - t_run);
-//	}
+
 	else if (t_run < t1 + t2 + t3)
 	{
 		p_nav->auto_path.pos_pid.x.fpDes = StartX + DELTA_X - Amax*cos(alpha)*pow(t1 + t2 + t3 - t_run,2)/2.f;
@@ -773,16 +776,17 @@ static void Path_Calibration(ST_Nav *p_nav,ST_Chassis_Run *pstChassis_run)//一段
 	else
 	{
 		p_nav->auto_path.run_time = 0;
-		p_nav->nav_state = NAV_LOCK;	
+		p_nav->nav_state = NAV_STOP;	
 
-		if(flag_flag_lock == 1)
-		{
-			flag_lock  = 1;
-		}
-		else
-		{
-			flag_lock  = 0;
-		}
+//		if(flag_flag_lock == 1)
+//		{
+//			flag_lock  = 1;
+//		}
+//		else
+//		{
+//			flag_lock  = 0;
+//		}
+		flag_stop = 0;
 
 		p_nav->auto_path.pos_pid.x.fpUi = 0;
 		p_nav->auto_path.pos_pid.y.fpUi = 0;
@@ -897,14 +901,15 @@ static void path_rotation(ST_Nav *p_nav)
 	else 
 	{
 		p_nav->auto_path.run_time = 0;
-		p_nav->nav_state = NAV_LOCK;
-		flag_lock  = 1;
+		p_nav->nav_state = NAV_STOP;
+		flag_stop  = 1;
 
-		p_nav->auto_path.pos_pid.x.fpSumE = 0;
-		p_nav->auto_path.pos_pid.y.fpSumE = 0;
-		p_nav->auto_path.pos_pid.w.fpSumE = 0;
+		p_nav->auto_path.pos_pid.x.fpUi = 0;
+		p_nav->auto_path.pos_pid.y.fpUi = 0;
+		p_nav->auto_path.pos_pid.w.fpUi = 0;
 		
-		path_state = PATH_END;       
+		path_state = PATH_END;
+		flag_lay_ball = 0;
 	}
 
 }
@@ -942,4 +947,49 @@ void Covert_coordinate(ST_VECTOR *a)
         else
         a->fpThetha = atan2(a->fpY,a->fpX)/RADIAN;
 		}
+}
+
+//1.8
+//1.07
+//1.70
+//4.0
+//1.70
+//1.10
+//1.50
+
+void Auto_Path(PathSegment path[], uint8_t num_segments) 
+{
+	if(flag_flag_speed)
+	{
+		static uint8_t i = 0;
+		
+		if(i < num_segments) //当前路径索引小于总索引
+		{
+			st_nav.auto_path.pos_pid.w.fpDes = path[i].angle;
+			
+			st_nav.auto_path.auto_path_vel.fpVx = path[i].target_vx;
+			st_nav.auto_path.auto_path_vel.fpVy = path[i].target_vy;
+			
+			//检查是否需要转向
+			if(time_in_segment >= path[i].time) 
+			{
+				// 重置并进入下一段路径
+				time_in_segment = 0.0;
+				i++;
+			}
+
+		}
+		else
+		{
+			st_nav.auto_path.auto_path_vel.fpVx = 0;
+			st_nav.auto_path.auto_path_vel.fpVy = 0;
+			if(time_in_segment > 500)
+			{
+				time_in_segment = 0.0;//时间置为零
+				i = 0;
+				flag_flag_speed = 0;
+				st_nav.nav_state = NAV_STOP;
+			}
+		}
+	}
 }

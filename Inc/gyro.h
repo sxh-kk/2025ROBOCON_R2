@@ -88,6 +88,11 @@ typedef struct
     unsigned char second;
 }utc_data_t;
 
+typedef struct
+{
+    float fpQ_Cur;     // 陀螺当前数据读数
+    float fpQ_Pre;     // 陀螺上一次数据读数，判断旋转方向
+} ST_GYRO;
 
 #pragma pack()
 
@@ -103,8 +108,7 @@ int analysis_data(unsigned char *data, short len);
 
 void clear_data(int clr_len);
 void gyro_deal(void);
-void gyro_data_deal(GYRO_DATA *gyro_data);
-
+void gyro_data_deal(void);
 
 #endif
 

@@ -13,18 +13,11 @@
 
 #define MIN_LIMIT 50
 
-extern ACTION_STEP dribble_step_0;
-extern ACTION_STEP dribble_step_1;
-extern ACTION_STEP dribble_step_2;
-extern ACTION_STEP dribble_step_3;
-extern ACTION_STEP dribble_step_4;
-extern ACTION_STEP dribble_step_5;
-extern ACTION_STEP dribble_step_6;
-extern ACTION_STEP dribble_step_7;
 
-extern DRIBBLE_CHALLENGE Dribble_Challenge;
-extern DRIBBLE_CHALLENGE Dribble_Challenge_vision;
+void Action_Lay_to_Aim(void);
+void Action_Off_to_Shoot(void);
+void Shoot_Challenge_lay_ball(void);
+void Action_Dengerous_to_Lay(void);
+void Aim_For_Shoot(void);
 
-extern uint8_t Dribble_Challenge_init;
-void dribble_challenge(void);
 #endif

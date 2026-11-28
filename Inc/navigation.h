@@ -2,6 +2,12 @@
 #define NAVIGATION_H
 
 #include "ROBOT.h"
+#include "pid.h"
+#include "helm_chassis.h"
+#include "remote_control.h"
+#include "vision.h"
+#include "math_function.h"
+#include "path.h"
 
 extern uint32_t TIM6_CNT_1;
 extern uint32_t TIM6_CNT;

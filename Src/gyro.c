@@ -244,35 +244,65 @@ void clear_data(int clr_len)
 	}	
 }
 
-void gyro_data_deal(GYRO_DATA *gyro_data)
+ST_GYRO Gyro_Data_Test;
+int8_t num_circle;
+float fpSumPosQ;
+void gyro_data_deal(void)
 {
-	gyro_data->pitch = gyro_rec_data.pitch;
-	gyro_data->roll = gyro_rec_data.roll;
-	gyro_data->yaw = gyro_rec_data.yaw;
-//	p_vision_data->pos_x = ClipFloat(p_vision_data->pos_x,-8000,8000);
-//	p_vision_data->pos_y = ClipFloat(p_vision_data->pos_y,-8000,8000);
-//	p_vision_data->Vx = ClipFloat(p_vision_data->Vx,-3000,3000);
-//	p_vision_data->Vy = ClipFloat(p_vision_data->Vy,-3000,3000);
-	gyro_data->yaw = ClipFloat(gyro_data->yaw,-180,180);
-	
-	gyro_handle_data.yaw_cur = gyro_data->yaw;//车初始位置角度置为零度
-//	vision_handle_data.pos_x_cur = p_vision_data->pos_x;
+//	gyro_data->pitch = gyro_rec_data.pitch;
+//	gyro_data->roll = gyro_rec_data.roll;
+//	gyro_data->yaw = gyro_rec_data.yaw;
+////	p_vision_data->pos_x = ClipFloat(p_vision_data->pos_x,-8000,8000);
+////	p_vision_data->pos_y = ClipFloat(p_vision_data->pos_y,-8000,8000);
+////	p_vision_data->Vx = ClipFloat(p_vision_data->Vx,-3000,3000);
+////	p_vision_data->Vy = ClipFloat(p_vision_data->Vy,-3000,3000);
+//	gyro_data->yaw = ClipFloat(gyro_data->yaw,-180,180);
 //	
-	
-	if(Fabs(gyro_handle_data.yaw_cur - gyro_handle_data.yaw_pre) > 370)
+//	gyro_handle_data.yaw_cur = gyro_data->yaw;//车初始位置角度置为零度
+////	vision_handle_data.pos_x_cur = p_vision_data->pos_x;
+////	
+//	
+//	if(Fabs(gyro_handle_data.yaw_cur - gyro_handle_data.yaw_pre) > 370)
+//	{
+//		gyro_handle_data.yaw_cur = gyro_handle_data.yaw_pre;
+//	}
+////	
+////	if(Fabs(vision_handle_data.pos_y_cur - vision_handle_data.pos_y_pre) > 1000)
+////		vision_handle_data.pos_y_cur = vision_handle_data.pos_y_pre;
+////	
+////	p_vision_data->pos_x = vision_handle_data.pos_x_cur;
+////	p_vision_data->pos_y = vision_handle_data.pos_y_cur;
+//	gyro_data->yaw = gyro_handle_data.yaw_cur;
+//	gyro_handle_data.yaw_pre = gyro_handle_data.yaw_cur;
+//	
+////		
+////	vision_handle_data.pos_x_pre = vision_handle_data.pos_x_cur;
+////	vision_handle_data.pos_y_pre = vision_handle_data.pos_y_cur;
+
+
+	Gyro_Data_Test.fpQ_Cur = gyro_rec_data.yaw;
+	if(fabs(Gyro_Data_Test.fpQ_Cur)>180)
 	{
-		gyro_handle_data.yaw_cur = gyro_handle_data.yaw_pre;
+		Gyro_Data_Test.fpQ_Cur = Gyro_Data_Test.fpQ_Pre;//如果突变超过180°时，说明有不正常的跳变，先给滤掉
 	}
-//	
-//	if(Fabs(vision_handle_data.pos_y_cur - vision_handle_data.pos_y_pre) > 1000)
-//		vision_handle_data.pos_y_cur = vision_handle_data.pos_y_pre;
-//	
-//	p_vision_data->pos_x = vision_handle_data.pos_x_cur;
-//	p_vision_data->pos_y = vision_handle_data.pos_y_cur;
-	gyro_data->yaw = gyro_handle_data.yaw_cur;
-	gyro_handle_data.yaw_pre = gyro_handle_data.yaw_cur;
+	if(fabs( fabs(Gyro_Data_Test.fpQ_Pre) - 180)>3)//在先前值接近180°的时候停止滤波，否则会把-180和180的跳变滤掉
+	{
+		if(fabs(Gyro_Data_Test.fpQ_Cur - Gyro_Data_Test.fpQ_Pre)>10)//说明陀螺仪存在突变
+		{	
+			Gyro_Data_Test.fpQ_Cur = Gyro_Data_Test.fpQ_Pre;
+		}
+	}
+	if(Gyro_Data_Test.fpQ_Cur - Gyro_Data_Test.fpQ_Pre>180)//说明顺时针转过一圈了
+		num_circle--;
+	else if(Gyro_Data_Test.fpQ_Cur - Gyro_Data_Test.fpQ_Pre<-180)//说明逆时针转过一圈了
+		num_circle++;
+	fpSumPosQ = Gyro_Data_Test.fpQ_Cur + num_circle*360;//转过的总角度
 	
-//		
-//	vision_handle_data.pos_x_pre = vision_handle_data.pos_x_cur;
-//	vision_handle_data.pos_y_pre = vision_handle_data.pos_y_cur;
+	gyro_data.yaw = Gyro_Data_Test.fpQ_Cur;
+	
+	Gyro_Data_Test.fpQ_Pre = Gyro_Data_Test.fpQ_Cur;
+	
 }
+
+
+

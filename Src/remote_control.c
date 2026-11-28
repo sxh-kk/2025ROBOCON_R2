@@ -134,181 +134,341 @@ void CalculateVelocities(const ST_JS_VALUE *jsValue, ST_Nav *p_nav,
     - `Js_Value.usJsKey`：表示遥控器当前按键的值，确定遥控器的输入。
 输出：
     - 根据按键的值，更新导航状态 `st_nav.nav_state` 或其他变量（如 `key_board_mode` 和 `flag_lock`）。
-备注：
+备注：独立按键 左上 indepen[2] 27
+			   左下 indepen[0] 25
+			   右上 indepen[3] 28
+			   右下 indepen[1] 26
 
 *******************************************************************************************/
 bool adjust_flag=0;
 void Remote_ctrl_mode(void)
 {
 	my_system_monitor.rate_cnt.REMOTE_CTRL++;
+	
+	if(Js_Value.indepen_usJsKey[1] == 26)//右下
+	{
+		whole_game_mode = REGULATION_GAME;  
+	}
+	if(Js_Value.indepen_usJsKey[3] == 28)//右上
+	{
+		pitch_mode = PITCH_CHANGE;
+	}
+	if(Js_Value.indepen_usJsKey[0] == 25)//左下
+	{
+		pitch_mode = PITCH_6700;
+	}
+	if(Js_Value.indepen_usJsKey[2] == 27)//左上
+	{
+		pitch_mode = PITCH_9200;
+	}
+	
 	switch(Js_Value.usJsKey)
 	{
 		case PRESS_KEY_S1_1:
 			st_nav.nav_state = NAV_INIT;
 		
+			flag_init_lu = 1;
+			flag_init_ru = 1;
+			flag_init_ld = 1;
+			flag_init_rd = 1;
+			flag_init_speed = 1;
+		
+			flag_init_over_lu = 0;
+			flag_init_over_ru = 0;
+			flag_init_over_ld = 0;
+			flag_init_over_rd = 0;
 		break;
+		
 		case PRESS_KEY_S1_2:
 			st_nav.nav_state = NAV_OFF;
 		
 		break;
 		case PRESS_KEY_S1_3:
 			st_nav.nav_state = NAV_STOP;
+			flag_stop = 1;
 		
 		break;
 		case PRESS_KEY_S1_4:
-			st_nav.nav_state = NAV_YAW_LOCK_MANUAL;
-		
-		break;
-		case PRESS_KEY_S1_5:
 			st_nav.nav_state = NAV_LOCAL_MANUAL;
 		
 		break;
-		case PRESS_KEY_S1_6:
-			st_nav.nav_state = NAV_GLOBAL_MANUAL;
-		
-		break;
-		
 		case PRESS_KEY_S2_1:
-			up_robot_state = ROBOT_TAP;	//拍球
-			flag_valve_lower = 0;
+//			st_nav.nav_state = NAV_GLOBAL_MANUAL;
+//			flag_global_manual = 1;
+		st_nav.nav_state = NAV_YAW_LOCK_MANUAL;
+		flag_lock_yaw = 1;
+		
+		break;
+		case PRESS_KEY_S2_2:
+//			st_nav.nav_state = NAV_VISION_AUTO_PATH;
+//			 flag_update_pos_mode=VISION;
+			st_nav.nav_state = NAV_AIM_MANUAL;
+		break;
+		
+		case PRESS_KEY_S2_3:
+			aim_mode = AUTO_AIM_VISION;
+			speed_flag = 0;
+			yaw_flag = 0;
+			offset_aim_yaw = 0;
+			offset_aim_speed = 1;
 		
 		break;
 		
-		case PRESS_KEY_S2_2:
-			if(flag_valve_lower == 0) flag_valve_lower = 1;
-		
+		case PRESS_KEY_S2_4:
+			aim_mode = AUTO_AIM_ELEC;
+			speed_flag = 0;
+			yaw_flag = 0;
+			offset_aim_yaw = 0;
+			offset_aim_speed = 1;
 		break;
 		
 		case PRESS_KEY_S3_1:
-			st_nav.nav_state = NAV_VISION;
-			
+			if(whole_game_mode == REGULATION_GAME)
+			{
+				dengerous_to_lay = 1;
+			}
 		break;
 		
 		case PRESS_KEY_S3_2:
+			if(whole_game_mode == REGULATION_GAME)
+			{
+				up_robot_state = ROBOT_START;	//开始
+			}
+		break;
 		
+		case PRESS_KEY_S3_3:
+			if(whole_game_mode == REGULATION_GAME || whole_game_mode == DRIBBLE_GAME)
+			{
+//				up_robot_state = ROBOT_TAP;	//拍球
+				up_robot_state = ROBOT_TAP_READY;	//吸球
+			}
+		break;
+		
+		case PRESS_KEY_S3_4:
+			if(whole_game_mode == REGULATION_GAME || whole_game_mode == DRIBBLE_GAME)
+			{
+				up_robot_state = ROBOT_TAP;	//拍球
+//				up_robot_state = ROBOT_PLACE;	//放球
+			}
+		break;
+		
+		case PRESS_KEY_S4_1:	//放球+瞄准
+			if(whole_game_mode == REGULATION_GAME)
+			{
+				lay_to_aim = 1;
+			}
+		break;
+		
+		case PRESS_KEY_S4_2:
+			if(whole_game_mode == REGULATION_GAME)
+			{
+//				up_robot_state = ROBOT_AIM;	//瞄准
+				aim_for_shoot = 1;//开启状态机
+			}
+		break;
 			
-		break;
-		
-		case PRESS_KEY_S5_1:
-		
-			key_board_mode = PATH;
-		break;
-		
-		case PRESS_KEY_S5_5:
-			if(key_board_mode==PATH_VISION)
+		case PRESS_KEY_S4_3:
+			if(whole_game_mode == REGULATION_GAME)
 			{
-				st_nav.nav_state = NAV_VISION;
-				vision_data_auto.choose_path_num = 6;	
-			}
-			else if(key_board_mode==PATH)
-			{
-				point_end.x = -5600;
-				point_end.y = -600;
-				SET_NAV_PATH_AUTO(1);
-			}
-		break;
-
-		case PRESS_KEY_S5_6:
-			if(key_board_mode==PATH_VISION)
-			{
-				st_nav.nav_state = NAV_VISION;
-				vision_data_auto.choose_path_num = 7;
+//				up_robot_state = ROBOT_SHOOT;	//发射
 				
+				off_to_shoot = 1;
+//				flag_to_shoot = 1;
 			}
-			else if(key_board_mode==PATH)
-			{
-				point_end.x = -4900;
-				point_end.y = 300;
-				SET_NAV_PATH_AUTO(1);
-			}
-
-		
 		break;
 			
+		case PRESS_KEY_S4_4:
+			if(whole_game_mode == REGULATION_GAME)
+			{
+				up_robot_state = ROBOT_LEG;	//
+			}
+		break;
+		
+			//低保局定点
+		case PRESS_KEY_S5_1:
+			if(whole_game_mode == REGULATION_GAME)
+			{
+				up_robot_state = ROBOT_AIM;	//瞄准
+				aim_mode = FIXED_POINT_AIM;//自动变成局部手操
+				st_nav.nav_state = NAV_LOCAL_MANUAL;
+				aim_spot = 1;
+				speed_flag = 0;//清零
+			}
+			
+		break;
+		case PRESS_KEY_S5_2:
+			if(whole_game_mode == REGULATION_GAME)
+			{
+				up_robot_state = ROBOT_AIM;	//瞄准
+				aim_mode = FIXED_POINT_AIM;
+				st_nav.nav_state = NAV_LOCAL_MANUAL;
+				aim_spot = 2;
+				speed_flag = 0;
+			}
+		break;
+			
+		case PRESS_KEY_S5_3:
+			if(whole_game_mode == REGULATION_GAME)
+			{
+				up_robot_state = ROBOT_AIM;	//瞄准
+				aim_mode = FIXED_POINT_AIM;
+				st_nav.nav_state = NAV_LOCAL_MANUAL;
+				aim_spot = 3;
+				speed_flag = 0;
+			}
+		break;
+			
+		case PRESS_KEY_S5_4:
+			if(whole_game_mode == REGULATION_GAME)
+			{
+				up_robot_state = ROBOT_PLACE;
+			}
+		break;
+//			
 		case PRESS_KEY_S6_1:
-			if(key_board_mode==PATH_VISION)
-			{
-				st_nav.nav_state = NAV_VISION;
-				vision_data_auto.choose_path_num = 1;	
-			}
-			else if(key_board_mode==PATH)
-			{
-				point_end.x = -2500;
-				point_end.y = 350;
-				SET_NAV_PATH_AUTO(1);
-			}
+			
+//		if(whole_game_mode == DRIBBLE_GAME)
+//		{
+//			SET_NAV_AUTO_SPEED();
+//		}
+//		else
+//		{
+			flag_aim_speed  = 1; //手动增速度
+//		}
 			
 		break;
 			
 		case PRESS_KEY_S6_2:
-			if(key_board_mode==PATH_VISION)
-			{
-				st_nav.nav_state = NAV_VISION;
-				vision_data_auto.choose_path_num = 2;
-				
-			}
-			else if(key_board_mode==PATH)
-			{
-				point_end.x = -1800;
-				point_end.y = -300;
-				SET_NAV_PATH_AUTO(1);
-			}
 			
-		break;
+//		if(whole_game_mode == DRIBBLE_GAME)
+//		{
+//			
+//		}
+//		else
+//		{
+			flag_aim_speed = 2; //手动减速
+//		}
 		
+//			if(key_board_mode==PATH)
+//			{
+//				point_end.x = -5600;
+//				point_end.y = -2100;
+//				SET_NAV_PATH_AUTO(1);
+//			}
+		break;
+			
 		case PRESS_KEY_S6_3:
-			if(key_board_mode==PATH_VISION)
-			{
-				st_nav.nav_state = NAV_VISION;
-				vision_data_auto.choose_path_num = 3;	
-			}
-			else if(key_board_mode==PATH)
-			{
-				point_end.x = -1800;
-				point_end.y = -2100;
-				SET_NAV_PATH_AUTO(1);
-			}
-
+			
+//		if(whole_game_mode == SHOOT_GAME)
+//		{
+//			Shoot_Challenge_lay_ball();
+//		}
+//		else
+//		{
+			flag_aim_yaw = 1;
+//			
+//		}
 		break;
 		
 		case PRESS_KEY_S6_4:
-			if(key_board_mode==PATH_VISION)
-			{
-				st_nav.nav_state = NAV_VISION;
-				vision_data_auto.choose_path_num = 4;
-				
-			}
-			else if(key_board_mode==PATH)
-			{
-				point_end.x = -3700;
-				point_end.y = -2100;
-				SET_NAV_PATH_AUTO(1);
-			}
-			
-		break;
-			
-		case PRESS_KEY_S6_5:
-			if(key_board_mode==PATH_VISION)
-			{
-				st_nav.nav_state = NAV_VISION;
-				vision_data_auto.choose_path_num = 5;
-				
-			}
-			else if(key_board_mode==PATH)
-			{
-				point_end.x = -5600;
-				point_end.y = -2100;
-				SET_NAV_PATH_AUTO(1);
-			}
-			
+//			if(whole_game_mode == REGULATION_GAME)
+//			{
+//				up_robot_state = ROBOT_LEG;	//
+//			}
+			flag_aim_yaw = 2;
+
 		break;
 		
 			
 		default:
-			up_robot_state = ROBOT_NONE;
+			if(lay_to_aim == 0 && off_to_shoot == 0 && dengerous_to_lay == 0 && aim_for_shoot == 0)
+			{
+				up_robot_state = ROBOT_NONE;
+			}
 		
 		break;		
 		
 	}
 
 }
+
+void vision_remote_control_DataDeal(void) 
+{
+	
+	
+	
+}
+
+
+void pack_data(uint8_t buffer[])
+{
+	int16_t x_int = (int16_t)(stRobot.stPos.fpPosX);					//x -15000 - 15000
+    int16_t y_int = (int16_t)(stRobot.stPos.fpPosY);					//y -8000 - 8000
+    int16_t w_int = (int16_t)(stRobot.stPos.fpPosQ * 10);          //w 缩放10倍 保留小数点后一位 -180.0 - 180.0
+//    int16_t vx_int = (int16_t)(stRobot.stVelt_global.fpVx);			//vx -7000 - 7000
+//    int16_t vy_int = (int16_t)(stRobot.stVelt_global.fpVy);			//vy -7000 - 7000
+	int16_t DT35_X1 = (int16_t)(my_system_monitor.rate_fps.DT35_X1);
+	int16_t DT35_Y1 = (int16_t)(my_system_monitor.rate_fps.DT35_Y1);
+	
+	
+    int16_t aim_yaw_int = (int16_t)(aim_data_auto.chassis_yaw * 100); //aim_yaw 缩放100倍 保留小数点后两位 -180.00 - 180.00
+    int16_t distance_int = (int16_t)(aim_data_auto.distance);			//distance 0 - 15000
+    int16_t pitch_int = (int16_t)(aim_data_auto.aim_pitch);			//pitch 0 - 10000
+    int16_t speed_int = (int16_t)(aim_data_auto.aim_speed);			//speed 0 - 600
+	
+	int16_t speed_deal_int = (int16_t)(aim_data_recieve.aim_speed);	
+	int8_t flag = (int8_t)speed_flag;
+	
+	uint16_t dt35x1 = (uint16_t)DT35_cur.x1;
+	uint16_t dt35x2 = (uint16_t)DT35_cur.x2;
+	uint16_t dt35y1 = (uint16_t)DT35_cur.y1;
+	uint16_t dt35y2 = (uint16_t)DT35_cur.y2;
+	
+	
+	// 存储到缓冲区(小端序)
+    size_t index = 3;
+    buffer[index++] = x_int & 0xFF;       // 低字节
+    buffer[index++] = (x_int >> 8) & 0xFF; // 高字节
+    
+    buffer[index++] = y_int & 0xFF;
+    buffer[index++] = (y_int >> 8) & 0xFF;
+    
+    buffer[index++] = w_int & 0xFF;
+    buffer[index++] = (w_int >> 8) & 0xFF;
+    
+    buffer[index++] = DT35_X1 & 0xFF;
+    buffer[index++] = (DT35_X1 >> 8) & 0xFF;
+    
+    buffer[index++] = DT35_Y1 & 0xFF;
+    buffer[index++] = (DT35_Y1 >> 8) & 0xFF;
+    
+    buffer[index++] = aim_yaw_int & 0xFF;
+    buffer[index++] = (aim_yaw_int >> 8) & 0xFF;
+    
+    buffer[index++] = distance_int & 0xFF;
+    buffer[index++] = (distance_int >> 8) & 0xFF;
+    
+    buffer[index++] = pitch_int & 0xFF;
+    buffer[index++] = (pitch_int >> 8) & 0xFF;
+    
+    buffer[index++] = speed_int & 0xFF;
+    buffer[index++] = (speed_int >> 8) & 0xFF;
+	
+	buffer[index++] = speed_deal_int & 0xFF;
+    buffer[index++] = (speed_deal_int >> 8) & 0xFF;
+	
+	buffer[index++] = flag & 0xFF;
+	
+	buffer[index++] = dt35x1 & 0xFF;
+    buffer[index++] = (dt35x1 >> 8) & 0xFF;
+	
+	buffer[index++] = dt35x2 & 0xFF;
+    buffer[index++] = (dt35x2 >> 8) & 0xFF;
+	
+	buffer[index++] = dt35y1 & 0xFF;
+    buffer[index++] = (dt35y1 >> 8) & 0xFF;
+	
+	buffer[index++] = dt35y2 & 0xFF;
+    buffer[index++] = (dt35y2 >> 8) & 0xFF;
+}
+

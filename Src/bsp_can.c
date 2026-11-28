@@ -90,17 +90,7 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef*hcan)
 			my_system_monitor.rate_cnt.WHEEL_RightUp_vel++;	
 			break;
 			
-			case 0x203://右前转向
-			memcpy(&stChassis_run.RU_wheel_turn.raw_angle, &RxMessage_CAN1, 4);  // 左后轮位置
-			memcpy(&stChassis_run.RU_wheel_turn.receive_vel, &RxMessage_CAN1[4], 4);  // 左后轮电机速度
-			
-			stChassis_run.rightup_turn.inner.fpFB = stChassis_run.RU_wheel_turn.receive_vel;
-			Turn_Motor_Angle_Cal(&stChassis_run.RU_wheel_turn);
-			stChassis_run.rightup_turn.outer.fpFB = stChassis_run.RU_wheel_turn.current_angle;
-			
-			my_system_monitor.rate_cnt.WHEEL_RightUp_turn++;	
-			break;
-			case 0x204://左前转向
+			case 0x203://左前转向
 			memcpy(&stChassis_run.LU_wheel_turn.raw_angle, &RxMessage_CAN1, 4);  
 			memcpy(&stChassis_run.LU_wheel_turn.receive_vel, &RxMessage_CAN1[4], 4); 
 			
@@ -110,27 +100,23 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef*hcan)
 			
 			my_system_monitor.rate_cnt.WHEEL_LeftUp_turn++;	
 			break;
+			case 0x204://右前转向
+			memcpy(&stChassis_run.RU_wheel_turn.raw_angle, &RxMessage_CAN1, 4);  // 左后轮位置
+			memcpy(&stChassis_run.RU_wheel_turn.receive_vel, &RxMessage_CAN1[4], 4);  // 左后轮电机速度
 			
-			//运球车没有dt35
-			case 0x210://dt35can接收 气动板adc采样 通过can发送回来
-				memcpy(dt35_distance, RxMessage_CAN1, 4 * sizeof(uint16_t));
-				dt35_x1 = dt35_distance[0]; // y2
-				dt35_y2 = dt35_distance[1]; // x1
-				dt35_x2 = dt35_distance[2]; // y1
-				dt35_y1 = dt35_distance[3]; // x2
-				my_system_monitor.rate_cnt.AIR_OPERATE_BOARD_DT35++;
+			stChassis_run.rightup_turn.inner.fpFB = stChassis_run.RU_wheel_turn.receive_vel;
+			Turn_Motor_Angle_Cal(&stChassis_run.RU_wheel_turn);
+			stChassis_run.rightup_turn.outer.fpFB = stChassis_run.RU_wheel_turn.current_angle;
+			
+			my_system_monitor.rate_cnt.WHEEL_RightUp_turn++;	
 			break;
 			
-			case 0x20://光电开关
-				memcpy(&travel_switch, RxMessage_CAN1, 2 * sizeof(uint8_t));
-				my_system_monitor.rate_cnt.AIR_OPERATE_BOARD_TRA++;
+			case 0x356://随动轮
+			memcpy(&degreeA, &RxMessage_CAN1, 4);
+			memcpy(&degreeB, &RxMessage_CAN1[4], 4);
+			my_system_monitor.rate_cnt.FOLLOWER_LOC++;
+			
 			break;
-//			case 0x356://随动轮
-//			memcpy(&degreeA, &RxMessage_CAN1, 4);
-//			memcpy(&degreeB, &RxMessage_CAN1[4], 4);
-//			my_system_monitor.rate_cnt[FOLLOWER_LOC]++;
-//			
-//			break;
 			
 			default:
 				
@@ -179,12 +165,27 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef*hcan)
 			my_system_monitor.rate_cnt.WHEEL_RightDown_turn++;	
 			break;
 			
-			case 0x356://随动轮
-			memcpy(&degreeA, &RxMessage_CAN2, 4);
-			memcpy(&degreeB, &RxMessage_CAN2[4], 4);
-			my_system_monitor.rate_cnt.FOLLOWER_LOC++;
+						//四代车没有dt35
+//			case 0x210://dt35can接收 气动板adc采样 通过can发送回来
+//				memcpy(dt35_distance, RxMessage_CAN2, 4 * sizeof(uint16_t));
+//				dt35_x1 = dt35_distance[0]; // y2
+//				dt35_y2 = dt35_distance[1]; // x1
+//				dt35_x2 = dt35_distance[2]; // y1
+//				dt35_y1 = dt35_distance[3]; // x2
+//				my_system_monitor.rate_cnt.AIR_OPERATE_BOARD_DT35++;
+//			break;
 			
+			case 0x300://光电开关
+				memcpy(&travel_switch, RxMessage_CAN2, 2 * sizeof(uint8_t));
+				my_system_monitor.rate_cnt.AIR_OPERATE_BOARD_TRA++;
 			break;
+			
+//			case 0x356://随动轮
+//			memcpy(&degreeA, &RxMessage_CAN2, 4);
+//			memcpy(&degreeB, &RxMessage_CAN2[4], 4);
+//			my_system_monitor.rate_cnt.FOLLOWER_LOC++;
+//			
+//			break;
 
 			default:
 				
@@ -258,7 +259,7 @@ void SendSwitchValue(uint16_t* pusSwitch)
 void TravelSwitchDataDeal(const uint16_t travel_switch, uint8_t* key_states) 
 {
     // 分解每个bit位到数组
-    for (uint8_t i = 8; i < 16; i++) 
+    for (uint8_t i = 0; i < 16; i++) 
 	{
         key_states[i] = (travel_switch >> i) & 0x01;
     }

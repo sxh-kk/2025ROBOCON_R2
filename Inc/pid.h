@@ -15,6 +15,7 @@ float Cal_Angle_Error(float current, float target);
 void PID_Calc_Angle(ST_PID *pStPID);
 void PID_Calc_Turn_Angle(ST_PID *pStPID);
 void PID_Calc_wheel_TD(ST_PID *pStPID , ST_TD *pStTD);
+void PID_Calc_ang_aim(ST_PID *pStPID);
 
 #endif
 

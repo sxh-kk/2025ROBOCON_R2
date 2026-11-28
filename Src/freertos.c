@@ -38,6 +38,7 @@
 #include "gyro.h"
 #include "LWIP_UDP_FreeRTOS.h"
 #include "VOFA.h"
+#include "aim_myself.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -108,12 +109,12 @@ const osThreadAttr_t Motor_Control_attributes = {
   .stack_size = 256 * 4,
   .priority = (osPriority_t) osPriorityLow,
 };
-/* Definitions for Air_Operated_Tr */
-osThreadId_t Air_Operated_TrHandle;
-const osThreadAttr_t Air_Operated_Tr_attributes = {
-  .name = "Air_Operated_Tr",
+/* Definitions for Switch_RC */
+osThreadId_t Switch_RCHandle;
+const osThreadAttr_t Switch_RC_attributes = {
+  .name = "Switch_RC",
   .stack_size = 256 * 4,
-  .priority = (osPriority_t) osPriorityLow,
+  .priority = (osPriority_t) osPriorityNormal,
 };
 /* Definitions for Data_Analysis */
 osThreadId_t Data_AnalysisHandle;
@@ -127,7 +128,7 @@ osThreadId_t LWIPHandle;
 const osThreadAttr_t LWIP_attributes = {
   .name = "LWIP",
   .stack_size = 256 * 4,
-  .priority = (osPriority_t) osPriorityNormal,
+  .priority = (osPriority_t) osPriorityLow,
 };
 
 /* Private function prototypes -----------------------------------------------*/
@@ -142,7 +143,7 @@ void system_monitor(void *argument);
 void upper_lower_communication(void *argument);
 void remote_control(void *argument);
 void motor_control(void *argument);
-void air_operated_transmit(void *argument);
+void switch_rc(void *argument);
 void data_analysis(void *argument);
 void lwip(void *argument);
 
@@ -197,8 +198,8 @@ void MX_FREERTOS_Init(void) {
   /* creation of Motor_Control */
   Motor_ControlHandle = osThreadNew(motor_control, NULL, &Motor_Control_attributes);
 
-  /* creation of Air_Operated_Tr */
-  Air_Operated_TrHandle = osThreadNew(air_operated_transmit, NULL, &Air_Operated_Tr_attributes);
+  /* creation of Switch_RC */
+  Switch_RCHandle = osThreadNew(switch_rc, NULL, &Switch_RC_attributes);
 
   /* creation of Data_Analysis */
   Data_AnalysisHandle = osThreadNew(data_analysis, NULL, &Data_Analysis_attributes);
@@ -226,7 +227,7 @@ void MX_FREERTOS_Init(void) {
 void StartDefaultTask(void *argument)
 {
   /* init code for LWIP */
-
+//  MX_LWIP_Init();
   /* USER CODE BEGIN StartDefaultTask */
   /* Infinite loop */
   for(;;)
@@ -269,7 +270,6 @@ void robot_navigation(void *argument)
   /* Infinite loop */
   for(;;)
   {
-//	  printf("%f,%f,%f,%f\r\n",stRobot.stPos.fpPosX,stRobot.stPos.fpPosY,tem_robot_x,tem_robot_y);//vofa+显示
 	  Robot_Navigation();//导航
 	  vTaskDelay(pdMS_TO_TICKS(1));//帧率1000
   }
@@ -291,20 +291,12 @@ void system_monitor(void *argument)
   {
 	  System_Monitor();//帧率监测
 	  
-//	  /**********vofa+***********/
-	  vofa_data.ch_data[0] = vision_data_auto.cur_pos_x;
-	  vofa_data.ch_data[1] = vision_data_auto.cur_pos_y;
-	  vofa_data.ch_data[2] = vision_data_auto.cur_w;
-	  vofa_data.ch_data[3] = vision_data_auto.Vx;
-	  vofa_data.ch_data[4] = vision_data_auto.Vy;
-	  vofa_data.ch_data[5] = vision_data_auto.w;
-//	  vofa_data.ch_data[6] = degreeB;
-	  vofa_data.ch_data[7] = vision_data_auto.cur_pos_x;
-	  vofa_data.ch_data[8] = vision_data_auto.cur_pos_y;
-	  vofa_data.ch_data[9] = txData[3];
-	  vofa_data.ch_data[10] = Js_Value.usJsKey;
-	  vofa_data.ch_data[11] = st_nav.auto_path.pos_pid.w.fpU;
-	  VOFA_transmit_data(vofa_data.ch_data , 15);
+		Action_Lay_to_Aim();//展开-瞄准//懒得改函数名了
+		Action_Dengerous_to_Lay();//收回-瞄准
+		Action_Off_to_Shoot();//发射卸力
+		Aim_Speed_Compensate();//速度补偿
+		Aim_Yaw_Compensate();//yaw偏角补偿
+		Aim_For_Shoot();	//一直瞄准 直到发射
 	  vTaskDelay(pdMS_TO_TICKS(1));
   }
   /* USER CODE END system_monitor */
@@ -323,8 +315,8 @@ void upper_lower_communication(void *argument)
   /* Infinite loop */
   for(;;)
   {
-//      Upper_Lower_Communication(); //上下板通讯
-      vTaskDelay(pdMS_TO_TICKS(2));
+	  Upper_Data_Recieve_Deal();//解析上板发送的数据
+      vTaskDelay(pdMS_TO_TICKS(5));
   }
   /* USER CODE END upper_lower_communication */
 }
@@ -343,37 +335,64 @@ void remote_control(void *argument)
   /* Infinite loop */
 	  for(;;)
 	  {
-		  if(remote_choose == HARDWARE_RC)//硬件遥控器
-		  {
-				if(!NRF24L01_Check()&&!FLAG_NRF)
-				{
-					NRF24L01_RX_Mode();
-					FLAG_NRF = 1;
-				}
-				if (FLAG_NRF==1)
-				{
-					nRF24L01_ack_pay.Ack_Channel = 0;
-					nRF24L01_ack_pay.Ack_Status = 3;
-					nRF24L01_ack_pay.Ack_Len = ACK_PLOAD_WIDTH;
-					NRF24L01_RxPacket(nRF24L01_RxBuf);//��������				
-					NRF24L01_Rx_AckPayload(nRF24L01_ack_pay);
-			
-					parseDataPacket(nRF24L01_RxBuf,&Js_Value);
-					
-					Remote_ctrl_mode();
-					if(nrf_renewcnt==6) {NRF24L01_RX_Mode(); nrf_renewcnt=0;}
-					
-				}
-			}
+//		  if(!NRF24L01_Check()&&!FLAG_NRF)
+//	  {
+//		  NRF24L01_RX_Mode();
+//		  FLAG_NRF = 1;
+//   	}
+//    if(FLAG_NRF==1)
+//		{
+//			nRF24L01_ack_pay.Ack_Channel = 0;
+//			nRF24L01_ack_pay.Ack_Status = 3;
+//			nRF24L01_ack_pay.Ack_Len = ACK_PLOAD_WIDTH;
+//			int rx_len = NRF24L01_RxPacket(nRF24L01_RxBuf);
+//			
+//			if(rx_len < 32) //持续断连则视为断连
+//				RC_Ctrl.normal_rc_disconnect_cnt++;
+//			else 
+//			{
+//				RC_Ctrl.normal_rc_disconnect_cnt = 0;
+//				RC_Ctrl.normal_rc_status = CONNECT;
+//			}
+//			if(RC_Ctrl.normal_rc_disconnect_cnt > 300)
+//			{
+//				RC_Ctrl.normal_rc_status = DISCONNECT;//已发生断连
+//				FLAG_NRF = 0;//自动尝试重连
+//			}
+//			NRF24L01_Rx_AckPayload(nRF24L01_ack_pay);
+//		 
+//			parseDataPacket(nRF24L01_RxBuf,&Js_Value);
+//		
+//		}
 
-			else if(remote_choose == VISION_RC)
+
+
+		if(!NRF24L01_Check()&&!FLAG_NRF)
+		{
+			NRF24L01_RX_Mode();
+			FLAG_NRF = 1;
+		}
+		if (FLAG_NRF==1)
+		{
+			nRF24L01_ack_pay.Ack_Channel = 0;
+			nRF24L01_ack_pay.Ack_Status = 3;
+			nRF24L01_ack_pay.Ack_Len = ACK_PLOAD_WIDTH;
+			NRF24L01_RxPacket(nRF24L01_RxBuf);//��������				
+			NRF24L01_Rx_AckPayload(nRF24L01_ack_pay);
+	
+			parseDataPacket(nRF24L01_RxBuf,&Js_Value);
+			
+			Remote_ctrl_mode();
+			pack_data(&nRF24L01_ack_pay.Ack_Buf[0]);
+			
+			time_cnt = TIM6_CNT;
+			if(time_cnt - time_cnt_pre >= 1000)
 			{
-//				vision_remote_control_DataDeal(vision_remote_data);//视觉遥控器
-		 
+				NRF24L01_RX_Mode();
+				time_cnt_pre = time_cnt;
 			}
-
 			
-			
+		}
     vTaskDelay(pdMS_TO_TICKS(1));
   }
   /* USER CODE END remote_control */
@@ -392,60 +411,70 @@ void motor_control(void *argument)
   /* Infinite loop */
   for(;;)
   {
-//	  if(st_nav.nav_state == NAV_CALIBRATION)//标定前馈电流
-//	  {
-//		  CAN_SendCurrent(&hcan1,0x200,calibration_LU.calibration_current ,calibration_RU.calibration_current,0, 0 );  //can发送
-////		  CAN_SendCurrent(&hcan2,0x200,calibration_LD.calibration_current,calibration_RD.calibration_current ,0 ,0);  //can发送
-//	  }
 	  
 	  if(st_nav.nav_state == NAV_OFF)
 	  {
-		CAN_SendCurrent(&hcan1,0x200,stChassis_run.leftup_vel.final_fpU,stChassis_run.rightup_vel.final_fpU,stChassis_run.rightup_turn.inner.final_fpU, stChassis_run.leftup_turn.inner.final_fpU);  //can发送
+		CAN_SendCurrent(&hcan1,0x200,stChassis_run.leftup_vel.final_fpU,stChassis_run.rightup_vel.final_fpU,stChassis_run.leftup_turn.inner.final_fpU, stChassis_run.rightup_turn.inner.final_fpU);  //can发送
 		CAN_SendCurrent(&hcan2,0x200,stChassis_run.leftdown_vel.final_fpU,stChassis_run.rightdown_vel.final_fpU,stChassis_run.leftdown_turn.inner.final_fpU, stChassis_run.rightdown_turn.inner.final_fpU);  //can发送
 
 	  }
 	  else if(st_nav.nav_state == NAV_INIT)
 	  {
 		Pid_Calculation(&stChassis_run);//前馈标志位写在这个函数计算里
-		CAN_SendCurrent(&hcan1,0x200,stChassis_run.leftup_vel.final_fpU,stChassis_run.rightup_vel.final_fpU,stChassis_run.rightup_turn.inner.final_fpU, stChassis_run.leftup_turn.inner.final_fpU);  //can发送
-		CAN_SendCurrent(&hcan2,0x200,stChassis_run.leftdown_vel.final_fpU,stChassis_run.rightdown_vel.final_fpU,stChassis_run.leftdown_turn.inner.final_fpU, stChassis_run.rightdown_turn.inner.final_fpU);  //can发送
+		CAN_SendCurrent(&hcan1,0x200,stChassis_run.leftup_vel.final_fpU,stChassis_run.rightup_vel.final_fpU,stChassis_run.leftup_turn.final_fpU, stChassis_run.rightup_turn.final_fpU);  //can发送
+		CAN_SendCurrent(&hcan2,0x200,stChassis_run.leftdown_vel.final_fpU,stChassis_run.rightdown_vel.final_fpU,stChassis_run.leftdown_turn.final_fpU, stChassis_run.rightdown_turn.final_fpU);  //can发送
 
 	  }	
 	  else
 	  {
 		Pid_Calculation(&stChassis_run);//前馈标志位写在这个函数计算里
-		CAN_SendCurrent(&hcan1,0x200,stChassis_run.leftup_vel.final_fpU,stChassis_run.rightup_vel.final_fpU,stChassis_run.rightup_turn.inner.final_fpU, stChassis_run.leftup_turn.inner.final_fpU);  //can发送
-		CAN_SendCurrent(&hcan2,0x200,stChassis_run.leftdown_vel.final_fpU,stChassis_run.rightdown_vel.final_fpU,stChassis_run.leftdown_turn.inner.final_fpU, stChassis_run.rightdown_turn.inner.final_fpU);  //can发送
+		CAN_SendCurrent(&hcan1,0x200,stChassis_run.leftup_vel.final_fpU,stChassis_run.rightup_vel.final_fpU,stChassis_run.leftup_turn.final_fpU, stChassis_run.rightup_turn.final_fpU);  //can发送
+		CAN_SendCurrent(&hcan2,0x200,stChassis_run.leftdown_vel.final_fpU,stChassis_run.rightdown_vel.final_fpU,stChassis_run.leftdown_turn.final_fpU, stChassis_run.rightdown_turn.final_fpU);  //can发送
 	  }
+	  my_system_monitor.rate_cnt.PID_CAL++;	
 		vTaskDelay(pdMS_TO_TICKS(1));
   }
   /* USER CODE END motor_control */
 }
 
-/* USER CODE BEGIN Header_air_operated_transmit */
+/* USER CODE BEGIN Header_switch_rc */
 /**
-* @brief Function implementing the Air_Operated_Tr thread.
+* @brief Function implementing the Switch_RC thread.
 * @param argument: Not used
 * @retval None
 */
-/* USER CODE END Header_air_operated_transmit */
-void air_operated_transmit(void *argument)
+/* USER CODE END Header_switch_rc */
+void switch_rc(void *argument)
 {
-  /* USER CODE BEGIN air_operated_transmit */
+  /* USER CODE BEGIN switch_rc */
   /* Infinite loop */
   for(;;)
   {
-	  //行程开关
-//	  if( travel_switch == 12288 || travel_switch == 8192 || travel_switch == 4096)
-//	  {
-//		  recieve_valve = 0;
-//	  }
-	  //电磁阀
-	  SendSwitchValue(&switch_value);
-	  
-      vTaskDelay(pdMS_TO_TICKS(1));
+//		RC_switch(&RC_Ctrl);
+//		
+//		if(my_system_monitor.rate_fps.VISION_REC_LWIP <180)
+//			RC_Ctrl.vision_rc_status = DISCONNECT;
+//		else
+//			RC_Ctrl.vision_rc_status = CONNECT;
+//		
+//		
+//		if(RC_Ctrl.rc_mode == NORMAL_RC_OPENED)//硬件好用
+//		{
+//			Remote_ctrl_mode();
+//		}
+//		
+//		
+//		if(RC_Ctrl.rc_mode == VISION_RC_OPENED)//视觉好用
+//		{
+//			vision_remote_control_DataDeal();
+//		}
+//		
+	  Upper_Lower_Communication(); //上下板通讯
+		
+		
+    vTaskDelay(pdMS_TO_TICKS(5));
   }
-  /* USER CODE END air_operated_transmit */
+  /* USER CODE END switch_rc */
 }
 
 /* USER CODE BEGIN Header_data_analysis */
@@ -461,19 +490,13 @@ void data_analysis(void *argument)
   /* Infinite loop */
   for(;;)
   {
-		Upper_Data_Recieve_Deal();//解析上板发送的数据
-		
-		Vision_Data_Deal(&vision_data_auto);
-	  
-		TravelSwitchDataDeal(travel_switch,switch_states);
+	  	TravelSwitchDataDeal(travel_switch,switch_states);
 	  
 		gyro_deal();
-	  
-		if(flag_update_pos_mode != VISION)//视觉定位 角度采用里程计
-		{/*陀螺仪数据处理*/
-			gyro_data_deal(&gyro_data);//TODO:收数据会影响帧率
-		}
-		
+	
+		gyro_data_deal();//TODO:收数据会影响帧率
+		pack_data(&nRF24L01_ack_pay.Ack_Buf[0]);
+		Aim_Calculate();
 		vTaskDelay(pdMS_TO_TICKS(1));
   }
   /* USER CODE END data_analysis */
@@ -489,12 +512,13 @@ void data_analysis(void *argument)
 void lwip(void *argument)
 {
   /* USER CODE BEGIN lwip */
-	 MX_LWIP_Init();
+//	 MX_LWIP_Init();
   /* Infinite loop */
   for(;;)
   {
-	  udp_task_run();
-	  vTaskDelay(pdMS_TO_TICKS(1));
+//	  udp_task_run();
+//	  Vision_Data_Deal(&vision_data_auto);
+	  vTaskDelay(pdMS_TO_TICKS(5));
   }
   /* USER CODE END lwip */
 }

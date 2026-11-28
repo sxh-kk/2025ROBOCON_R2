@@ -17,6 +17,8 @@
 
 //327.708mm
 
+//185mm
+
 typedef struct 
 {
     WheelConfig wheels[NUM_WHEELS]; // ËÄ¸öÂÖ×ÓÅäÖÃ
@@ -34,6 +36,10 @@ void Pid_Calculation(ST_Chassis_Run *pstChassis_run);
 void Turn_Motor_Angle_Cal(ST_Wheel *p_wheel);
 float clampAngleStep(float step);
 
+extern FRICTION_COMPENSATION compensation_LU_vel;
+extern FRICTION_COMPENSATION compensation_RU_vel;
+extern FRICTION_COMPENSATION compensation_LD_vel;
+extern FRICTION_COMPENSATION compensation_RD_vel;
 
 
 
