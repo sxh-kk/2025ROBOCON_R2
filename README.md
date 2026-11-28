@@ -27,3 +27,7 @@ ROBOCON 2025 赛季「飞身上篮」哈尔滨工业大学竞技机器人队（H
 2. 将仓库的 `Inc/`、`Src/` 分别复制到生成工程的 `Core/Inc/`、`Core/Src/`，并将仓库的 `LWIP/` 复制到生成工程根目录。用仓库中的文件覆盖生成工程的同名文件。
 3. 用 µVision 打开 `MDK-ARM/2025_R2_down_1.uvprojx`。在目标选项中选择 Arm Compiler 5，启用 **Use MicroLIB** 和 **C99 Mode**，确认有 `USE_HAL_DRIVER` 与 `STM32F407xx` 两个宏定义。
 4. 将 `Core/Src/` 中尚未列入 Keil 工程的 `.c` 文件加入目标，再执行 **Rebuild**。
+
+## 另附R2帅照一张
+
+![HITCRT R2 赛场照片](assets/r2-robocon2025.jpg)
