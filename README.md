@@ -1,4 +1,4 @@
-# 2025HITCRT_R2
+# 2025ROBOCON_R2
 
 ROBOCON 2025 赛季「飞身上篮」哈尔滨工业大学竞技机器人队（HITCRT）R2 底层电控代码。
 
